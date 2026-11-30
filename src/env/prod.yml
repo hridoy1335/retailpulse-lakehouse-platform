@@ -15,7 +15,7 @@ targets:
       secret_scope_name: retailpulse-prod-ingestion
 
     permissions:
-      - service_principal_name: 4a1df94d-5ab0-4cea-9a74-8b6293064527
+      - service_principal_name: ${var.cicd_sp_client_id}
         level: CAN_MANAGE
 
       - group_name: de_group

@@ -52,3 +52,6 @@ variables:
   secret_scope_name:
     description: Secret scope for source-system credentials
     default: retailpulse-dev-ingestion
+
+  cicd_sp_client_id:
+    description: Application ID (client ID) of this environment's CI service principal. Supplied by CI from the GitHub environment variable DATABRICKS_CLIENT_ID via BUNDLE_VAR_cicd_sp_client_id; pass --var=cicd_sp_client_id=<appId> for local runs.
