@@ -13,7 +13,7 @@ targets:
       secret_scope_name: retailpulse-qa-ingestion
 
     permissions:
-      - service_principal_name: 0c93a669-a4d8-4398-9278-b81676d640d5
+      - service_principal_name: ${var.cicd_sp_client_id}
         level: CAN_MANAGE
 
       - group_name: de_group

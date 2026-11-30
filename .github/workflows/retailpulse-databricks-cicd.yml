@@ -302,6 +302,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+      # Feed the environment's CI service principal client ID into the bundle
+      # variable cicd_sp_client_id (used for service_principal_name permissions).
+      BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
 
     steps:
 
@@ -369,6 +372,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+      # Feed the environment's CI service principal client ID into the bundle
+      # variable cicd_sp_client_id (used for service_principal_name permissions).
+      BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
 
     steps:
 
@@ -438,6 +444,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+      # Feed the environment's CI service principal client ID into the bundle
+      # variable cicd_sp_client_id (used for service_principal_name permissions).
+      BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
 
     steps:
 
