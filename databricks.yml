@@ -46,7 +46,7 @@ variables:
 
   secret_scope_name:
     description: Secret scope for source-system credentials
-    default: retailpulse-ingestion
+    default: retailpulse-dev-ingestion
 
 # ------------------------------------------------------------
 # Deployment targets
@@ -71,6 +71,7 @@ targets:
     variables:
       environment_name: dev
       sample_percentage: 10
+      secret_scope_name: retailpulse-dev-ingestion
 
   # ==========================================================
   # QA
@@ -88,6 +89,7 @@ targets:
     variables:
       environment_name: qa
       sample_percentage: 30
+      secret_scope_name: retailpulse-qa-ingestion
 
   # ==========================================================
   # PROD
@@ -105,3 +107,4 @@ targets:
     variables:
       environment_name: prod
       sample_percentage: 100
+      secret_scope_name: retailpulse-prod-ingestion
