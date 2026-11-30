@@ -1,0 +1,30 @@
+targets:
+  # ==========================================================
+  # QA
+  # ==========================================================
+  qa:
+    mode: production
+
+    git:
+      branch: qa
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: qa
+      catalog_name: retail_pulse_qa
+      sample_percentage: 30
+      secret_scope_name: retailpulse-qa-ingestion
+
+    # ------------------------------------------------------
+    # DAB RESOURCE PERMISSIONS
+    # ------------------------------------------------------
+    permissions:
+      - service_principal_name: ${var.cicd_sp_client_id}
+        level: CAN_MANAGE
+
+      - group_name: de_group
+        level: CAN_MANAGE
+      - group_name: qa_group
+        level: CAN_VIEW

@@ -1,0 +1,32 @@
+targets:
+  # ==========================================================
+  # PROD
+  # ==========================================================
+  prod:
+    mode: production
+
+    git:
+      branch: main
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: prod
+      catalog_name: retail_pulse
+      sample_percentage: 100
+      secret_scope_name: retailpulse-prod-ingestion
+
+    # ------------------------------------------------------
+    # DAB RESOURCE PERMISSIONS
+    # ------------------------------------------------------
+    permissions:
+      - service_principal_name: ${var.cicd_sp_client_id}
+        level: CAN_MANAGE
+
+      - group_name: de_group
+        level: CAN_VIEW
+      - group_name: da_group
+        level: CAN_VIEW
+      - group_name: ds_group
+        level: CAN_VIEW

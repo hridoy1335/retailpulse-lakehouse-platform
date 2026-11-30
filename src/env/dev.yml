@@ -1,0 +1,29 @@
+targets:
+  # ==========================================================
+  # DEV
+  # ==========================================================
+  dev:
+    default: true
+    mode: development
+
+    git:
+      branch: develop
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: dev
+      catalog_name: retail_pulse_dev
+      sample_percentage: 10
+      secret_scope_name: retailpulse-dev-ingestion
+
+    # ------------------------------------------------------
+    # DAB RESOURCE PERMISSIONS
+    # ------------------------------------------------------
+    permissions:
+      - service_principal_name: ${var.cicd_sp_client_id}
+        level: CAN_MANAGE
+      
+      - group_name: de_group
+        level: CAN_MANAGE

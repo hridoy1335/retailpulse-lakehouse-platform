@@ -5,8 +5,13 @@
 bundle:
   name: retailpulse_lakehouse_platform
 
+  # The catalogs resource requires the direct deployment engine (CLI 0.287+)
+  engine: direct
+
 include:
+  - src/env/*.yml
   - resources/jobs/*.yml
+  - resources/catalogs/*.yml
   - resources/pipelines/*.yml
   - resources/dashboards/*.yml
 
@@ -17,8 +22,8 @@ include:
 variables:
 
   catalog_name:
-    description: Unity Catalog catalog name for this workspace
-    default: retailpulse
+    description: Unity Catalog catalog name (dev=retail_pulse_dev, qa=retail_pulse_qa, prod=retail_pulse)
+    default: retail_pulse_dev
 
   environment_name:
     description: Deployment environment
@@ -48,84 +53,5 @@ variables:
     description: Secret scope for source-system credentials
     default: retailpulse-dev-ingestion
 
-# ------------------------------------------------------------
-# Deployment targets
-# ------------------------------------------------------------
-
-targets:
-
-  # ==========================================================
-  # DEV
-  # ==========================================================
-
-  dev:
-    default: true
-    mode: development
-
-    git:
-      branch: develop
-
-    workspace:
-      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
-
-    variables:
-      environment_name: dev
-      sample_percentage: 10
-      secret_scope_name: retailpulse-dev-ingestion
-
-    permissions:
-      - group_name: de_group
-        level: CAN_MANAGE
-
-  # ==========================================================
-  # QA
-  # ==========================================================
-
-  qa:
-    mode: production
-
-    git:
-      branch: qa
-
-    workspace:
-      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
-
-    variables:
-      environment_name: qa
-      sample_percentage: 30
-      secret_scope_name: retailpulse-qa-ingestion
-
-    permissions:
-      - group_name: de_group
-        level: CAN_MANAGE
-
-      - group_name: qa_group
-        level: CAN_VIEW
-
-  # ==========================================================
-  # PROD
-  # ==========================================================
-
-  prod:
-    mode: production
-
-    git:
-      branch: main
-
-    workspace:
-      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
-
-    variables:
-      environment_name: prod
-      sample_percentage: 100
-      secret_scope_name: retailpulse-prod-ingestion
-
-    permissions:
-      - group_name: de_group
-        level: CAN_VIEW
-
-      - group_name: da_group
-        level: CAN_VIEW
-
-      - group_name: ds_group
-        level: CAN_VIEW
+  cicd_sp_client_id:
+    description: Application ID (client ID) of this environment's CI service principal. Supplied by CI from the GitHub environment variable DATABRICKS_CLIENT_ID via BUNDLE_VAR_cicd_sp_client_id; pass --var=cicd_sp_client_id=<appId> for local runs.
