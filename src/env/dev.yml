@@ -17,6 +17,9 @@ targets:
       secret_scope_name: retailpulse-dev-ingestion
 
     permissions:
+      - service_principal_name: 81b18216-0649-4018-bd62-2a7daa7e4cd4
+        level: CAN_MANAGE
+
       - group_name: de_group
         level: CAN_MANAGE
 
@@ -25,13 +28,6 @@ targets:
     # de_group: full ownership (build, break, rebuild)
     # ------------------------------------------------------
     resources:
-      catalogs:
-        retailpulse:
-          grants:
-            - principal: de_group
-              privileges:
-                - ALL PRIVILEGES
-
       schemas:
         bronze:
           grants:

@@ -1,26 +1,23 @@
 # ============================================================
-# RetailPulse - Unity Catalog catalog + layer schemas
+# RetailPulse - Layer schemas + per-environment grants
 # ------------------------------------------------------------
-# The bundle (not the init job) creates and owns the catalog
-# and its schemas on deploy:
+# The catalog itself is created by the initialize_environment
+# notebook via SQL CREATE CATALOG (run once per environment):
 #
 #   dev  -> retail_pulse_dev
 #   qa   -> retail_pulse_qa
 #   prod -> retail_pulse
 #
-# Group grants are defined per environment in databricks.yml
-# under each target's `resources` block.
+# Why not a bundle `catalogs` resource: this workspace uses
+# Default Storage (no metastore storage root), and catalogs on
+# default storage can only be created via the UI or SQL - the
+# REST API the bundle uses requires a storage location.
+#
+# The bundle creates/owns the layer schemas below and applies
+# the per-environment grants defined in src/env/*.yml.
 # ============================================================
 
 resources:
-
-  catalogs:
-
-    retailpulse:
-      name: ${var.catalog_name}
-      comment: >-
-        RetailPulse lakehouse catalog (${var.environment_name}).
-        Created and governed by the retailpulse_lakehouse_platform bundle.
 
   schemas:
 

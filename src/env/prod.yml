@@ -15,6 +15,9 @@ targets:
       secret_scope_name: retailpulse-prod-ingestion
 
     permissions:
+      - service_principal_name: 4a1df94d-5ab0-4cea-9a74-8b6293064527
+        level: CAN_MANAGE
+
       - group_name: de_group
         level: CAN_VIEW
       - group_name: da_group
@@ -28,24 +31,6 @@ targets:
     # da_group & ds_group: read-only, gold + ops schemas only
     # ------------------------------------------------------
     resources:
-      catalogs:
-        retailpulse:
-          grants:
-            - principal: de_group
-              privileges:
-                - BROWSE
-                - USE_CATALOG
-
-            - principal: da_group
-              privileges:
-                - BROWSE
-                - USE_CATALOG
-
-            - principal: ds_group
-              privileges:
-                - BROWSE
-                - USE_CATALOG
-
       schemas:
         bronze:
           grants:

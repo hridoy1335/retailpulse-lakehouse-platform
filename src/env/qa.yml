@@ -13,6 +13,9 @@ targets:
       secret_scope_name: retailpulse-qa-ingestion
 
     permissions:
+      - service_principal_name: 0c93a669-a4d8-4398-9278-b81676d640d5
+        level: CAN_MANAGE
+
       - group_name: de_group
         level: CAN_MANAGE
       - group_name: qa_group
@@ -24,18 +27,6 @@ targets:
     # qa_group: read-only across all layers
     # ------------------------------------------------------
     resources:
-      catalogs:
-        retailpulse:
-          grants:
-            - principal: de_group
-              privileges:
-                - ALL PRIVILEGES
-
-            - principal: qa_group
-              privileges:
-                - BROWSE
-                - USE_CATALOG
-
       schemas:
         bronze:
           grants:
