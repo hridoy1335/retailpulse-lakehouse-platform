@@ -1,0 +1,110 @@
+# ============================================================
+# RetailPulse — Declarative Automation Bundle
+# ============================================================
+
+bundle:
+  name: retailpulse_lakehouse_platform
+
+include:
+  - resources/jobs/*.yml
+  - resources/pipelines/*.yml
+  - resources/dashboards/*.yml
+
+# ------------------------------------------------------------
+# Shared variables
+# ------------------------------------------------------------
+
+variables:
+
+  catalog_name:
+    description: Unity Catalog catalog name for this workspace
+    default: retailpulse
+
+  environment_name:
+    description: Deployment environment
+    default: dev
+
+  sample_percentage:
+    description: Deterministic business data sampling percentage
+    default: 10
+
+  bronze_schema_name:
+    description: Bronze layer schema
+    default: bronze
+
+  silver_schema_name:
+    description: Silver layer schema
+    default: silver
+
+  gold_schema_name:
+    description: Gold layer schema
+    default: gold
+
+  ops_schema_name:
+    description: Operational metadata schema
+    default: ops
+
+  secret_scope_name:
+    description: Secret scope for source-system credentials
+    default: retailpulse-dev-ingestion
+
+# ------------------------------------------------------------
+# Deployment targets
+# ------------------------------------------------------------
+
+targets:
+
+  # ==========================================================
+  # DEV
+  # ==========================================================
+
+  dev:
+    default: true
+    mode: development
+
+    git:
+      branch: develop
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: dev
+      sample_percentage: 10
+      secret_scope_name: retailpulse-dev-ingestion
+
+  # ==========================================================
+  # QA
+  # ==========================================================
+
+  qa:
+    mode: production
+
+    git:
+      branch: qa
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: qa
+      sample_percentage: 30
+      secret_scope_name: retailpulse-qa-ingestion
+
+  # ==========================================================
+  # PROD
+  # ==========================================================
+
+  prod:
+    mode: production
+
+    git:
+      branch: main
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: prod
+      sample_percentage: 100
+      secret_scope_name: retailpulse-prod-ingestion

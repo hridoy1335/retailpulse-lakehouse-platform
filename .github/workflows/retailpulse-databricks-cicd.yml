@@ -1,0 +1,458 @@
+name: RetailPulse - Databricks CI-CD
+
+on:
+  push:
+    branches:
+      - "feat/**"
+      - "fix/**"
+      - "docs/**"
+      - "chore/**"
+      - "hotfix/**"
+      - develop
+      - qa
+      - main
+
+  pull_request:
+    branches:
+      - develop
+      - qa
+      - main
+
+  workflow_dispatch:
+
+# ------------------------------------------------------------
+# Security: minimum GitHub token permissions
+# ------------------------------------------------------------
+
+permissions:
+  contents: read
+
+# ------------------------------------------------------------
+# Prevent overlapping deployments for the same branch
+# ------------------------------------------------------------
+
+concurrency:
+  group: retailpulse-cicd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+
+  # ==========================================================
+  # 1. VALIDATION
+  # ==========================================================
+
+  validate:
+
+    name: Validate source and bundle configuration
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+
+      - name: Checkout repository
+
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+
+        uses: actions/setup-python@v7
+
+        with:
+          python-version: "3.12"
+
+      - name: Install validation dependency
+
+        run: |
+          python -m pip install --disable-pip-version-check PyYAML
+
+      - name: Validate YAML and Databricks notebooks
+
+        shell: bash
+
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import yaml
+
+          # --------------------------------------------------
+          # Validate YAML files
+          # --------------------------------------------------
+
+          yaml_files = [Path("databricks.yml")]
+
+          for directory in (
+              Path("resources"),
+              Path(".github/workflows")
+          ):
+              if directory.exists():
+                  yaml_files.extend(directory.rglob("*.yml"))
+                  yaml_files.extend(directory.rglob("*.yaml"))
+
+          yaml_files = sorted(set(yaml_files))
+
+          if not yaml_files:
+              raise SystemExit("No YAML files found.")
+
+          for path in yaml_files:
+              with path.open(encoding="utf-8") as file:
+                  document = yaml.safe_load(file)
+
+              if not isinstance(document, dict):
+                  raise ValueError(
+                      f"Invalid YAML document: {path}"
+                  )
+
+              print(f"PASS YAML: {path}")
+
+          # --------------------------------------------------
+          # Validate DAB targets
+          # --------------------------------------------------
+
+          with open("databricks.yml", encoding="utf-8") as file:
+              bundle = yaml.safe_load(file)
+
+          targets = bundle.get("targets", {})
+
+          expected = {
+              "dev": {
+                  "branch": "develop",
+                  "percentage": 10,
+                  "scope": "retailpulse-dev-ingestion"
+              },
+              "qa": {
+                  "branch": "qa",
+                  "percentage": 30,
+                  "scope": "retailpulse-qa-ingestion"
+              },
+              "prod": {
+                  "branch": "main",
+                  "percentage": 100,
+                  "scope": "retailpulse-prod-ingestion"
+              }
+          }
+
+          for target, settings in expected.items():
+
+              if target not in targets:
+                  raise ValueError(
+                      f"Missing DAB target: {target}"
+                  )
+
+              config = targets[target]
+              variables = config.get("variables", {})
+
+              if config.get("git", {}).get("branch") != settings["branch"]:
+                  raise ValueError(
+                      f"Incorrect Git branch for {target}"
+                  )
+
+              if variables.get("sample_percentage") != settings["percentage"]:
+                  raise ValueError(
+                      f"Incorrect sampling for {target}"
+                  )
+
+              if variables.get("secret_scope_name") != settings["scope"]:
+                  raise ValueError(
+                      f"Incorrect secret scope for {target}"
+                  )
+
+              print(f"PASS DAB target: {target}")
+
+          # --------------------------------------------------
+          # Validate notebook JSON
+          # --------------------------------------------------
+
+          notebooks = sorted(
+              Path("src").rglob("*.ipynb")
+          )
+
+          if not notebooks:
+              raise SystemExit("No Databricks notebooks found.")
+
+          for path in notebooks:
+
+              with path.open(encoding="utf-8") as file:
+                  notebook = json.load(file)
+
+              if notebook.get("nbformat") != 4:
+                  raise ValueError(
+                      f"Invalid notebook format: {path}"
+                  )
+
+              if not isinstance(notebook.get("cells"), list):
+                  raise ValueError(
+                      f"Invalid notebook cells: {path}"
+                  )
+
+              print(f"PASS NOTEBOOK: {path}")
+
+          print("-----------------------------------")
+          print("ALL STATIC VALIDATIONS PASSED")
+          print("-----------------------------------")
+          PY
+
+      # ------------------------------------------------------
+      # Validate PR promotion policy
+      # ------------------------------------------------------
+
+      - name: Enforce pull request branch policy
+
+        if: github.event_name == 'pull_request'
+
+        env:
+          PR_BASE: ${{ github.base_ref }}
+          PR_HEAD: ${{ github.head_ref }}
+
+        shell: bash
+
+        run: |
+
+          set -euo pipefail
+
+          case "$PR_BASE" in
+
+            develop)
+              case "$PR_HEAD" in
+                feat/*|fix/*|docs/*|chore/*)
+                  echo "Valid feature PR into develop."
+                  ;;
+                *)
+                  echo "Invalid PR source for develop."
+                  exit 1
+                  ;;
+              esac
+              ;;
+
+            qa)
+              if [[ "$PR_HEAD" != "develop" ]]; then
+                echo "Only develop can promote to qa."
+                exit 1
+              fi
+              ;;
+
+            main)
+              case "$PR_HEAD" in
+                qa|hotfix/*)
+                  echo "Valid production promotion."
+                  ;;
+                *)
+                  echo "Only qa or hotfix/* can promote to main."
+                  exit 1
+                  ;;
+              esac
+              ;;
+
+            *)
+              echo "Unsupported PR destination."
+              exit 1
+              ;;
+
+          esac
+
+  # ==========================================================
+  # 2. DEPLOY DEV
+  # ==========================================================
+
+  deploy_dev:
+
+    name: Deploy Databricks DEV
+
+    needs: validate
+
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/develop'
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: dev
+
+    timeout-minutes: 20
+
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+
+    steps:
+
+      - name: Checkout repository
+
+        uses: actions/checkout@v7
+
+      - name: Install Databricks CLI
+
+        uses: databricks/setup-cli@main
+
+        with:
+          version: 1.28.0
+
+      - name: Verify DEV authentication configuration
+
+        shell: bash
+
+        run: |
+
+          set -euo pipefail
+
+          : "${DATABRICKS_HOST:?Missing DEV workspace host}"
+          : "${DATABRICKS_CLIENT_ID:?Missing DEV client ID}"
+          : "${DATABRICKS_CLIENT_SECRET:?Missing DEV client secret}"
+
+          if [[ "$DATABRICKS_AUTH_TYPE" != "oauth-m2m" ]]; then
+            echo "Invalid DEV authentication type."
+            exit 1
+          fi
+
+          echo "DEV authentication configuration found."
+
+      - name: Validate DEV bundle
+
+        run: databricks bundle validate --target dev
+
+      - name: Deploy DEV bundle
+
+        run: databricks bundle deploy --target dev
+
+  # ==========================================================
+  # 3. DEPLOY QA
+  # ==========================================================
+
+  deploy_qa:
+
+    name: Deploy Databricks QA
+
+    needs: validate
+
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/qa'
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: qa
+
+    timeout-minutes: 20
+
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+
+    steps:
+
+      - name: Checkout repository
+
+        uses: actions/checkout@v7
+
+      - name: Install Databricks CLI
+
+        uses: databricks/setup-cli@main
+
+        with:
+          version: 1.28.0
+
+      - name: Verify QA authentication configuration
+
+        shell: bash
+
+        run: |
+
+          set -euo pipefail
+
+          : "${DATABRICKS_HOST:?Missing QA workspace host}"
+          : "${DATABRICKS_CLIENT_ID:?Missing QA client ID}"
+          : "${DATABRICKS_CLIENT_SECRET:?Missing QA client secret}"
+
+          if [[ "$DATABRICKS_AUTH_TYPE" != "oauth-m2m" ]]; then
+            echo "Invalid QA authentication type."
+            exit 1
+          fi
+
+          echo "QA authentication configuration found."
+
+      - name: Validate QA bundle
+
+        run: databricks bundle validate --target qa
+
+      - name: Deploy QA bundle
+
+        run: databricks bundle deploy --target qa
+
+  # ==========================================================
+  # 4. DEPLOY PROD
+  # ==========================================================
+
+  deploy_prod:
+
+    name: Deploy Databricks PROD
+
+    needs: validate
+
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+
+    # GitHub pauses this job until required approval is given.
+
+    environment:
+      name: prod
+
+    timeout-minutes: 20
+
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+
+    steps:
+
+      - name: Checkout repository
+
+        uses: actions/checkout@v7
+
+      - name: Install Databricks CLI
+
+        uses: databricks/setup-cli@main
+
+        with:
+          version: 1.28.0
+
+      - name: Verify PROD authentication configuration
+
+        shell: bash
+
+        run: |
+
+          set -euo pipefail
+
+          : "${DATABRICKS_HOST:?Missing PROD workspace host}"
+          : "${DATABRICKS_CLIENT_ID:?Missing PROD client ID}"
+          : "${DATABRICKS_CLIENT_SECRET:?Missing PROD client secret}"
+
+          if [[ "$DATABRICKS_AUTH_TYPE" != "oauth-m2m" ]]; then
+            echo "Invalid PROD authentication type."
+            exit 1
+          fi
+
+          echo "PROD authentication configuration found."
+
+      - name: Validate PROD bundle
+
+        run: databricks bundle validate --target prod
+
+      - name: Deploy PROD bundle
+
+        run: databricks bundle deploy --target prod
