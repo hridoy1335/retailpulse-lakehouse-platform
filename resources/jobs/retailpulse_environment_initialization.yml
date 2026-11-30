@@ -10,7 +10,7 @@ resources:
         - task_key: initialize_environment
 
           notebook_task:
-            notebook_path: ../../src/retailpulse/admin/initialize_environment.py
+            notebook_path: ../../src/retailpulse/admin/initialize_environment.py.ipynb
             source: WORKSPACE
 
             base_parameters:
