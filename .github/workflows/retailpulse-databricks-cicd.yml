@@ -87,6 +87,7 @@ jobs:
 
           for directory in (
               Path("resources"),
+              Path("src/env"),
               Path(".github/workflows")
           ):
               if directory.exists():
@@ -110,27 +111,43 @@ jobs:
               print(f"PASS YAML: {path}")
 
           # --------------------------------------------------
-          # Validate DAB targets
+          # Validate DAB targets (defined in src/env/*.yml)
           # --------------------------------------------------
 
-          with open("databricks.yml", encoding="utf-8") as file:
-              bundle = yaml.safe_load(file)
+          targets = {}
 
-          targets = bundle.get("targets", {})
+          for env_file in sorted(Path("src/env").glob("*.yml")):
+              with env_file.open(encoding="utf-8") as file:
+                  document = yaml.safe_load(file)
+
+              if not isinstance(document, dict):
+                  raise ValueError(
+                      f"Invalid YAML document: {env_file}"
+                  )
+
+              for name, config in document.get("targets", {}).items():
+                  if name in targets:
+                      raise ValueError(
+                          f"Duplicate DAB target: {name}"
+                      )
+                  targets[name] = config
 
           expected = {
               "dev": {
                   "branch": "develop",
+                  "catalog": "retail_pulse_dev",
                   "percentage": 10,
                   "scope": "retailpulse-dev-ingestion"
               },
               "qa": {
                   "branch": "qa",
+                  "catalog": "retail_pulse_qa",
                   "percentage": 30,
                   "scope": "retailpulse-qa-ingestion"
               },
               "prod": {
                   "branch": "main",
+                  "catalog": "retail_pulse",
                   "percentage": 100,
                   "scope": "retailpulse-prod-ingestion"
               }
@@ -159,6 +176,11 @@ jobs:
               if variables.get("secret_scope_name") != settings["scope"]:
                   raise ValueError(
                       f"Incorrect secret scope for {target}"
+                  )
+
+              if variables.get("catalog_name") != settings["catalog"]:
+                  raise ValueError(
+                      f"Incorrect catalog name for {target}"
                   )
 
               print(f"PASS DAB target: {target}")
