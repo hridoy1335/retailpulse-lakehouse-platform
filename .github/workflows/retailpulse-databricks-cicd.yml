@@ -344,7 +344,11 @@ jobs:
 
       - name: Deploy DEV bundle
 
-        run: databricks bundle deploy --target dev
+        # --auto-approve: CI is non-interactive. Destructive changes are limited to
+        # bundle-managed resources (the CI SP's dev-mode-prefixed schemas/jobs);
+        # catalog and bronze/silver/gold/ops schemas are managed out-of-band by
+        # initialize_environment.py and are never touched by the bundle.
+        run: databricks bundle deploy --target dev --auto-approve
 
   # ==========================================================
   # 3. DEPLOY QA
