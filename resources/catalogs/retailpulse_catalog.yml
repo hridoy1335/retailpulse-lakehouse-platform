@@ -1,0 +1,45 @@
+# ============================================================
+# RetailPulse - Unity Catalog catalog + layer schemas
+# ------------------------------------------------------------
+# The bundle (not the init job) creates and owns the catalog
+# and its schemas on deploy:
+#
+#   dev  -> retail_pulse_dev
+#   qa   -> retail_pulse_qa
+#   prod -> retail_pulse
+#
+# Group grants are defined per environment in databricks.yml
+# under each target's `resources` block.
+# ============================================================
+
+resources:
+
+  catalogs:
+
+    retailpulse:
+      name: ${var.catalog_name}
+      comment: >-
+        RetailPulse lakehouse catalog (${var.environment_name}).
+        Created and governed by the retailpulse_lakehouse_platform bundle.
+
+  schemas:
+
+    bronze:
+      name: bronze
+      catalog_name: ${var.catalog_name}
+      comment: Raw ingested source data (Auto Loader landing zone)
+
+    silver:
+      name: silver
+      catalog_name: ${var.catalog_name}
+      comment: Cleansed, validated and deduplicated business data
+
+    gold:
+      name: gold
+      catalog_name: ${var.catalog_name}
+      comment: Business-level aggregates serving analytics and dashboards
+
+    ops:
+      name: ops
+      catalog_name: ${var.catalog_name}
+      comment: Operational metadata (pipeline run logs, data quality metrics)
