@@ -1,0 +1,82 @@
+targets:
+  qa:
+    mode: production
+    git:
+      branch: qa
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: qa
+      catalog_name: retail_pulse_qa
+      sample_percentage: 30
+      secret_scope_name: retailpulse-qa-ingestion
+
+    permissions:
+      - group_name: de_group
+        level: CAN_MANAGE
+      - group_name: qa_group
+        level: CAN_VIEW
+
+    # ------------------------------------------------------
+    # Unity Catalog grants - QA
+    # de_group: full ownership (builds and fixes QA assets)
+    # qa_group: read-only across all layers
+    # ------------------------------------------------------
+    resources:
+      catalogs:
+        retailpulse:
+          grants:
+            - principal: de_group
+              privileges:
+                - ALL PRIVILEGES
+
+            - principal: qa_group
+              privileges:
+                - BROWSE
+                - USE_CATALOG
+
+      schemas:
+        bronze:
+          grants:
+            - principal: de_group
+              privileges:
+                - ALL PRIVILEGES
+
+            - principal: qa_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+        silver:
+          grants:
+            - principal: de_group
+              privileges:
+                - ALL PRIVILEGES
+
+            - principal: qa_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+        gold:
+          grants:
+            - principal: de_group
+              privileges:
+                - ALL PRIVILEGES
+
+            - principal: qa_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+        ops:
+          grants:
+            - principal: de_group
+              privileges:
+                - ALL PRIVILEGES
+
+            - principal: qa_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
