@@ -1,0 +1,96 @@
+targets:
+  prod:
+    mode: production
+
+    git:
+      branch: main
+
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+    variables:
+      environment_name: prod
+      catalog_name: retail_pulse
+      sample_percentage: 100
+      secret_scope_name: retailpulse-prod-ingestion
+
+    permissions:
+      - group_name: de_group
+        level: CAN_VIEW
+      - group_name: da_group
+        level: CAN_VIEW
+      - group_name: ds_group
+        level: CAN_VIEW
+
+    # ------------------------------------------------------
+    # Unity Catalog grants - PROD
+    # de_group: read-only (prod changes land via CI/CD)
+    # da_group & ds_group: read-only, gold + ops schemas only
+    # ------------------------------------------------------
+    resources:
+      catalogs:
+        retailpulse:
+          grants:
+            - principal: de_group
+              privileges:
+                - BROWSE
+                - USE_CATALOG
+
+            - principal: da_group
+              privileges:
+                - BROWSE
+                - USE_CATALOG
+
+            - principal: ds_group
+              privileges:
+                - BROWSE
+                - USE_CATALOG
+
+      schemas:
+        bronze:
+          grants:
+            - principal: de_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+        silver:
+          grants:
+            - principal: de_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+        gold:
+          grants:
+            - principal: de_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+            - principal: da_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+            - principal: ds_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+        ops:
+          grants:
+            - principal: de_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+            - principal: da_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
+
+            - principal: ds_group
+              privileges:
+                - USE_SCHEMA
+                - SELECT
