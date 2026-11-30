@@ -1,4 +1,7 @@
 targets:
+  # ==========================================================
+  # PROD
+  # ==========================================================
   prod:
     mode: production
 
@@ -14,6 +17,9 @@ targets:
       sample_percentage: 100
       secret_scope_name: retailpulse-prod-ingestion
 
+    # ------------------------------------------------------
+    # DAB RESOURCE PERMISSIONS
+    # ------------------------------------------------------
     permissions:
       - service_principal_name: ${var.cicd_sp_client_id}
         level: CAN_MANAGE
@@ -24,58 +30,3 @@ targets:
         level: CAN_VIEW
       - group_name: ds_group
         level: CAN_VIEW
-
-    # ------------------------------------------------------
-    # Unity Catalog grants - PROD
-    # de_group: read-only (prod changes land via CI/CD)
-    # da_group & ds_group: read-only, gold + ops schemas only
-    # ------------------------------------------------------
-    resources:
-      schemas:
-        bronze:
-          grants:
-            - principal: de_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-        silver:
-          grants:
-            - principal: de_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-        gold:
-          grants:
-            - principal: de_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-            - principal: da_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-            - principal: ds_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-        ops:
-          grants:
-            - principal: de_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-            - principal: da_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-            - principal: ds_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT

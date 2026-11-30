@@ -1,8 +1,13 @@
 targets:
+  # ==========================================================
+  # QA
+  # ==========================================================
   qa:
     mode: production
+
     git:
       branch: qa
+
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
 
@@ -12,6 +17,9 @@ targets:
       sample_percentage: 30
       secret_scope_name: retailpulse-qa-ingestion
 
+    # ------------------------------------------------------
+    # DAB RESOURCE PERMISSIONS
+    # ------------------------------------------------------
     permissions:
       - service_principal_name: ${var.cicd_sp_client_id}
         level: CAN_MANAGE
@@ -20,54 +28,3 @@ targets:
         level: CAN_MANAGE
       - group_name: qa_group
         level: CAN_VIEW
-
-    # ------------------------------------------------------
-    # Unity Catalog grants - QA
-    # de_group: full ownership (builds and fixes QA assets)
-    # qa_group: read-only across all layers
-    # ------------------------------------------------------
-    resources:
-      schemas:
-        bronze:
-          grants:
-            - principal: de_group
-              privileges:
-                - ALL PRIVILEGES
-
-            - principal: qa_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-        silver:
-          grants:
-            - principal: de_group
-              privileges:
-                - ALL PRIVILEGES
-
-            - principal: qa_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-        gold:
-          grants:
-            - principal: de_group
-              privileges:
-                - ALL PRIVILEGES
-
-            - principal: qa_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
-
-        ops:
-          grants:
-            - principal: de_group
-              privileges:
-                - ALL PRIVILEGES
-
-            - principal: qa_group
-              privileges:
-                - USE_SCHEMA
-                - SELECT
