@@ -87,6 +87,7 @@ jobs:
 
           for directory in (
               Path("resources"),
+              Path("src/env"),
               Path(".github/workflows")
           ):
               if directory.exists():
@@ -110,27 +111,43 @@ jobs:
               print(f"PASS YAML: {path}")
 
           # --------------------------------------------------
-          # Validate DAB targets
+          # Validate DAB targets (defined in src/env/*.yml)
           # --------------------------------------------------
 
-          with open("databricks.yml", encoding="utf-8") as file:
-              bundle = yaml.safe_load(file)
+          targets = {}
 
-          targets = bundle.get("targets", {})
+          for env_file in sorted(Path("src/env").glob("*.yml")):
+              with env_file.open(encoding="utf-8") as file:
+                  document = yaml.safe_load(file)
+
+              if not isinstance(document, dict):
+                  raise ValueError(
+                      f"Invalid YAML document: {env_file}"
+                  )
+
+              for name, config in document.get("targets", {}).items():
+                  if name in targets:
+                      raise ValueError(
+                          f"Duplicate DAB target: {name}"
+                      )
+                  targets[name] = config
 
           expected = {
               "dev": {
                   "branch": "develop",
+                  "catalog": "retail_pulse_dev",
                   "percentage": 10,
                   "scope": "retailpulse-dev-ingestion"
               },
               "qa": {
                   "branch": "qa",
+                  "catalog": "retail_pulse_qa",
                   "percentage": 30,
                   "scope": "retailpulse-qa-ingestion"
               },
               "prod": {
                   "branch": "main",
+                  "catalog": "retail_pulse",
                   "percentage": 100,
                   "scope": "retailpulse-prod-ingestion"
               }
@@ -159,6 +176,11 @@ jobs:
               if variables.get("secret_scope_name") != settings["scope"]:
                   raise ValueError(
                       f"Incorrect secret scope for {target}"
+                  )
+
+              if variables.get("catalog_name") != settings["catalog"]:
+                  raise ValueError(
+                      f"Incorrect catalog name for {target}"
                   )
 
               print(f"PASS DAB target: {target}")
@@ -280,6 +302,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+      # Feed the environment's CI service principal client ID into the bundle
+      # variable cicd_sp_client_id (used for service_principal_name permissions).
+      BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
 
     steps:
 
@@ -319,7 +344,11 @@ jobs:
 
       - name: Deploy DEV bundle
 
-        run: databricks bundle deploy --target dev
+        # --auto-approve: CI is non-interactive. Destructive changes are limited to
+        # bundle-managed resources (the CI SP's dev-mode-prefixed schemas/jobs);
+        # catalog and bronze/silver/gold/ops schemas are managed out-of-band by
+        # initialize_environment.py and are never touched by the bundle.
+        run: databricks bundle deploy --target dev --auto-approve
 
   # ==========================================================
   # 3. DEPLOY QA
@@ -347,6 +376,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+      # Feed the environment's CI service principal client ID into the bundle
+      # variable cicd_sp_client_id (used for service_principal_name permissions).
+      BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
 
     steps:
 
@@ -416,6 +448,9 @@ jobs:
       DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
       DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
       DATABRICKS_AUTH_TYPE: ${{ vars.DATABRICKS_AUTH_TYPE }}
+      # Feed the environment's CI service principal client ID into the bundle
+      # variable cicd_sp_client_id (used for service_principal_name permissions).
+      BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
 
     steps:
 
