@@ -73,6 +73,10 @@ targets:
       sample_percentage: 10
       secret_scope_name: retailpulse-dev-ingestion
 
+    permissions:
+      - group_name: de_group
+        level: CAN_MANAGE
+
   # ==========================================================
   # QA
   # ==========================================================
@@ -91,6 +95,13 @@ targets:
       sample_percentage: 30
       secret_scope_name: retailpulse-qa-ingestion
 
+    permissions:
+      - group_name: de_group
+        level: CAN_MANAGE
+
+      - group_name: qa_group
+        level: CAN_VIEW
+
   # ==========================================================
   # PROD
   # ==========================================================
@@ -108,3 +119,13 @@ targets:
       environment_name: prod
       sample_percentage: 100
       secret_scope_name: retailpulse-prod-ingestion
+
+    permissions:
+      - group_name: de_group
+        level: CAN_VIEW
+
+      - group_name: da_group
+        level: CAN_VIEW
+
+      - group_name: ds_group
+        level: CAN_VIEW
