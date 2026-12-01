@@ -63,3 +63,15 @@ variables:
   neon_ingestion_pause_status:
     description: Whether the Neon ingestion schedule is paused
     default: PAUSED
+
+  lakehouse_refresh_cron:
+    description: Environment-specific Lakeflow pipeline refresh schedule
+    default: "0 0/10 9-17 * * ?"
+
+  lakehouse_refresh_pause_status:
+    description: Whether the Lakeflow refresh schedule is paused
+    default: PAUSED
+
+  pipeline_development:
+    description: Run the Lakeflow pipeline in development mode
+    default: true
