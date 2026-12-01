@@ -1,0 +1,33 @@
+resources:
+  pipelines:
+    retailpulse_lakehouse_pipeline:
+      name: retailpulse-${var.environment_name}-lakehouse-pipeline
+
+      catalog: ${var.catalog_name}
+      target: ${var.bronze_schema_name}
+
+      # Free Edition is serverless-only. Serverless Lakeflow pipelines
+      # require the ADVANCED pipeline edition.
+      serverless: true
+      edition: ADVANCED
+      continuous: false
+
+      libraries:
+        - notebook:
+            path: ../../src/retailpulse/bronze/kafka_bronze_pipeline.py
+
+      configuration:
+        spark.retailpulse.environment: ${var.environment_name}
+        spark.retailpulse.sample_percentage: ${var.sample_percentage}
+        spark.retailpulse.secret_scope: ${var.secret_scope_name}
+
+        # These are secret KEY NAMES, not secret values.
+        # Change only these names if your scopes use different key names.
+        spark.retailpulse.kafka.bootstrap_key: KAFKA_BOOTSTRAP_SERVERS
+        spark.retailpulse.kafka.api_key_key: KAFKA_API_KEY
+        spark.retailpulse.kafka.api_secret_key: KAFKA_API_SECRET
+        spark.retailpulse.kafka.topic.orders_key: KAFKA_TOPIC_ORDERS
+        spark.retailpulse.kafka.topic.inventory_key: KAFKA_TOPIC_INVENTORY
+        spark.retailpulse.kafka.topic.shipments_key: KAFKA_TOPIC_SHIPMENTS
+        spark.retailpulse.kafka.topic.customer_activity_key: KAFKA_TOPIC_CUSTOMER_ACTIVITY
+        spark.retailpulse.kafka.max_offsets_per_trigger: "5000"
