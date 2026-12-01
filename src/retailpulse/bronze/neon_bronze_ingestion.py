@@ -544,7 +544,9 @@ def write_bronze_table(source_df, table_name, primary_keys):
             (
                 bronze_df.write
                 .format("delta")
-                .mode("errorifexists")
+                # Append creates the Delta table when it does not yet exist.
+                # This avoids the unsupported "errorifexists" mode in this runtime.
+                .mode("append")
                 .saveAsTable(target_fqn)
             )
             inserted_rows = rows_after_deduplication
