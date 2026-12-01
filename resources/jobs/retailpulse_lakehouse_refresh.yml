@@ -1,0 +1,17 @@
+resources:
+  jobs:
+    retailpulse_lakehouse_refresh:
+      name: retailpulse-${var.environment_name}-lakehouse-refresh
+
+      max_concurrent_runs: 1
+
+      schedule:
+        quartz_cron_expression: ${var.lakehouse_refresh_cron}
+        timezone_id: Asia/Dhaka
+        pause_status: ${var.lakehouse_refresh_pause_status}
+
+      tasks:
+        - task_key: refresh_lakeflow_pipeline
+
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.retailpulse_lakehouse_pipeline.id}
