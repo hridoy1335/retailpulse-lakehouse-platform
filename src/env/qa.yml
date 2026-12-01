@@ -20,6 +20,10 @@ targets:
       neon_ingestion_cron: "0 0 9 * * ?"
       neon_ingestion_pause_status: UNPAUSED
 
+      lakehouse_refresh_cron: "0 15 9 * * ?"
+      lakehouse_refresh_pause_status: UNPAUSED
+      pipeline_development: false
+
     # ------------------------------------------------------
     # DAB RESOURCE PERMISSIONS
     # ------------------------------------------------------
