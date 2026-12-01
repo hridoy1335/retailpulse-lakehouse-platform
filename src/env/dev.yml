@@ -18,6 +18,9 @@ targets:
       sample_percentage: 10
       secret_scope_name: retailpulse-dev-ingestion
 
+      neon_ingestion_cron: "0 0/30 9-17 * * ?"
+      neon_ingestion_pause_status: PAUSED
+
     # ------------------------------------------------------
     # DAB RESOURCE PERMISSIONS
     # ------------------------------------------------------
