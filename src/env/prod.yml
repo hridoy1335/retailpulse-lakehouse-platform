@@ -17,13 +17,33 @@ targets:
       sample_percentage: 100
       secret_scope_name: retailpulse-prod-ingestion
 
-      neon_ingestion_cron: "0 0/30 9-17 * * ?"
+    # ------------------------------------------------------------------------------------------------
+    # NEON JOB SCHEDULE FOR Asia/Dhaka START 9AM AND STOP 6PM THIS RANGE EVERY 30 MINUTES TRIGGER
+    # -------------------------------------------------------------------------------------------------
+      # neon_ingestion_cron: "0 0/30 9-17 * * ?"
+      # neon_ingestion_pause_status: UNPAUSED
+
+    # ------------------------------------------------------
+    # NEON JOB SCHEDULE FOR Asia/Dhaka START 9AM DAILY ONCES
+    # ------------------------------------------------------
+      neon_ingestion_cron: "0 0 9 * * ?"
       neon_ingestion_pause_status: UNPAUSED
 
-      lakehouse_refresh_cron: "0 0/10 9-17 * * ?"
-      lakehouse_refresh_pause_status: UNPAUSED
-      pipeline_development: false
+    # ------------------------------------------------------------------------------------------------------------
+    # KAFKA JOB SCHEDULE FOR Asia/Dhaka START 9AM AND STOP 6PM THIS RANGE EVERY 10 MINUTES TRIGGER IT'S PRODUCTION
+    # ------------------------------------------------------------------------------------------------------------
+      # lakehouse_refresh_cron: "0 0/10 9-17 * * ?"
+      # lakehouse_refresh_pause_status: UNPAUSED
+      # pipeline_development: false
 
+    # --------------------------------------------------------
+    # KAFKA JOB SCHEDULE FOR Asia/Dhaka RUN DAILY 9:15AM ONCES
+    # --------------------------------------------------------
+
+      lakehouse_refresh_cron: "0 15 9 * * ?"
+      lakehouse_refresh_pause_status: UNPAUSED
+
+      pipeline_development: false
     # ------------------------------------------------------
     # DAB RESOURCE PERMISSIONS
     # ------------------------------------------------------
