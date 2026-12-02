@@ -13,13 +13,72 @@ resources:
       continuous: false
 
       libraries:
+        # Bronze Kafka ingestion (raw Confluent wire-format events).
         - notebook:
             path: ../../src/retailpulse/bronze/kafka_bronze_pipeline.py
+
+        # Silver shared helpers (imported as the retailpulse package via
+        # spark.retailpulse.source_root; also loaded as pipeline source).
+        # file: kind keeps them plain Python files so they stay importable
+        # after bundle sync (notebook-kind .py sources sync as notebooks,
+        # which Python cannot import).
+        - file:
+            path: ../../src/retailpulse/silver/common/kafka_decoder.py
+        - file:
+            path: ../../src/retailpulse/silver/common/quality_rules.py
+        - file:
+            path: ../../src/retailpulse/silver/common/transformations.py
+
+        # Silver Kafka event streams.
+        # schema_registry is a plain file (imported by all event modules).
+        - file:
+            path: ../../src/retailpulse/silver/kafka/schema_registry.py
+        - notebook:
+            path: ../../src/retailpulse/silver/kafka/order_events.py
+        - notebook:
+            path: ../../src/retailpulse/silver/kafka/inventory_events.py
+        - notebook:
+            path: ../../src/retailpulse/silver/kafka/shipment_events.py
+        - notebook:
+            path: ../../src/retailpulse/silver/kafka/customer_activity_events.py
+
+        # Silver Neon materialized views.
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/category_translation.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/customers.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/geolocation.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/order_items.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/order_payments.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/order_reviews.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/orders.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/products.py
+        - notebook:
+            path: ../../src/retailpulse/silver/neon/sellers.py
+
+        # Ops centralized quarantine datasets.
+        - notebook:
+            path: ../../src/retailpulse/silver/ops/quarantine_neon.py
+        - notebook:
+            path: ../../src/retailpulse/silver/ops/quarantine_kafka.py
 
       configuration:
         spark.retailpulse.environment: ${var.environment_name}
         spark.retailpulse.sample_percentage: ${var.sample_percentage}
         spark.retailpulse.secret_scope: ${var.secret_scope_name}
+
+        # Silver/Ops dataset locations and import root for the retailpulse package.
+        spark.retailpulse.catalog: ${var.catalog_name}
+        spark.retailpulse.bronze_schema: ${var.bronze_schema_name}
+        spark.retailpulse.silver_schema: ${var.silver_schema_name}
+        spark.retailpulse.ops_schema: ${var.ops_schema_name}
+        spark.retailpulse.source_root: ${workspace.file_path}/src
 
         # These are secret KEY NAMES, not secret values.
         # Change only these names if your scopes use different key names.
