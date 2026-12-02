@@ -1,4 +1,3 @@
-# Databricks notebook source
 # ============================================================
 # RetailPulse - Shared Confluent Kafka Avro decoder
 #
