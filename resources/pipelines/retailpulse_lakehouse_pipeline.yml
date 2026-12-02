@@ -19,15 +19,19 @@ resources:
 
         # Silver shared helpers (imported as the retailpulse package via
         # spark.retailpulse.source_root; also loaded as pipeline source).
-        - notebook:
+        # file: kind keeps them plain Python files so they stay importable
+        # after bundle sync (notebook-kind .py sources sync as notebooks,
+        # which Python cannot import).
+        - file:
             path: ../../src/retailpulse/silver/common/kafka_decoder.py
-        - notebook:
+        - file:
             path: ../../src/retailpulse/silver/common/quality_rules.py
-        - notebook:
+        - file:
             path: ../../src/retailpulse/silver/common/transformations.py
 
         # Silver Kafka event streams.
-        - notebook:
+        # schema_registry is a plain file (imported by all event modules).
+        - file:
             path: ../../src/retailpulse/silver/kafka/schema_registry.py
         - notebook:
             path: ../../src/retailpulse/silver/kafka/order_events.py

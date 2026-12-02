@@ -1,4 +1,3 @@
-# Databricks notebook source
 # ============================================================
 # RetailPulse - Confluent Schema Registry helper
 # ============================================================
