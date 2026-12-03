@@ -1,4 +1,5 @@
 # Databricks notebook source
+# DBTITLE 1,fact_inventory_events
 # ============================================================
 # RetailPulse Gold fact dataset
 # ============================================================
@@ -26,25 +27,24 @@ if str(_source_root) not in sys.path:
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F
 from retailpulse.gold.common.deterministic_key import deterministic_date_key
-from retailpulse.gold.common.validation import GOLD_TABLE_PROPERTIES, kafka_lineage
+from retailpulse.gold.common.validation import GOLD_TABLE_PROPERTIES, simulation_flag
 
 CATALOG = spark.conf.get("spark.retailpulse.catalog").strip().lower()
 SILVER = spark.conf.get("spark.retailpulse.silver_schema", "silver").strip().lower()
 GOLD = spark.conf.get("spark.retailpulse.gold_schema", "gold").strip().lower()
 SOURCE = f"{CATALOG}.{SILVER}.inventory_events"
 TARGET = f"{CATALOG}.{GOLD}.fact_inventory_events"
-HARD = {'kafka_topic_required': 'kafka_topic IS NOT NULL', 'kafka_partition_required': 'kafka_partition IS NOT NULL', 'kafka_offset_required': 'kafka_offset IS NOT NULL', 'kafka_record_key_required': 'kafka_record_key IS NOT NULL', 'event_id_required': 'event_id IS NOT NULL AND length(trim(event_id)) > 0', 'movement_id_required': 'movement_id IS NOT NULL AND length(trim(movement_id)) > 0', 'product_id_required': 'product_id IS NOT NULL AND length(trim(product_id)) > 0', 'event_time_required': 'event_time IS NOT NULL', 'quantity_delta_required': 'quantity_delta IS NOT NULL'}
+HARD = {'event_id_required': 'event_id IS NOT NULL AND length(trim(event_id)) > 0', 'movement_id_required': 'movement_id IS NOT NULL AND length(trim(movement_id)) > 0', 'product_id_required': 'product_id IS NOT NULL AND length(trim(product_id)) > 0', 'event_time_required': 'event_time IS NOT NULL', 'quantity_delta_required': 'quantity_delta IS NOT NULL'}
 WARN = {'product_dimension_resolved': 'product_id IS NULL OR product_sk IS NOT NULL', 'estimated_cost_nonnegative': 'estimated_unit_cost_minor IS NULL OR estimated_unit_cost_minor >= 0'}
 
-@dp.table(name=TARGET, comment='One row per physical Kafka inventory-movement record. Quantity delta is signed; estimated costs from simulation are not actual procurement costs.', table_properties=GOLD_TABLE_PROPERTIES)
+@dp.table(name=TARGET, comment='One row per Kafka inventory movement, identified by event_id (physical Kafka lineage remains in silver). Quantity delta is signed; estimated costs from simulation are not actual procurement costs.', table_properties=GOLD_TABLE_PROPERTIES)
 @dp.expect_all_or_drop(HARD)
 @dp.expect_all(WARN)
 def fact_inventory_events():
-    source = kafka_lineage(spark.readStream.table(SOURCE))
+    source = simulation_flag(spark.readStream.table(SOURCE))
     products = spark.read.table(f"{CATALOG}.{GOLD}.dim_product").select("product_id", "product_sk", "product_category_name_english").alias("p")
     joined = source.alias("e").join(products, F.col("e.product_id") == F.col("p.product_id"), "left")
     out = joined.select(
-        F.col("e.kafka_record_key"), F.col("e.kafka_record_id"), F.col("e.kafka_topic"), F.col("e.kafka_partition"), F.col("e.kafka_offset"), F.col("e.kafka_timestamp"),
         F.col("e.event_id"), F.col("e.event_type"), F.col("e.event_time"), F.col("e.movement_id"), F.col("e.product_id"), F.col("p.product_sk"), F.col("p.product_category_name_english"),
         F.col("e.warehouse_id"), F.col("e.quantity_delta").cast("long"), F.col("e.quantity_unit"), F.col("e.movement_reason"),
         F.col("e.unit_cost_minor").cast("long").alias("estimated_unit_cost_minor"), F.col("e.currency"), F.col("e.reference_id"), F.col("e.reference_type"),
