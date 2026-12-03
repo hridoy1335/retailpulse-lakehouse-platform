@@ -305,6 +305,10 @@ jobs:
       # Feed the environment's CI service principal client ID into the bundle
       # variable cicd_sp_client_id (used for service_principal_name permissions).
       BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
+      # Feed the environment's SQL warehouse into the bundle variable warehouse_id
+      # (used by the BI dashboard). Set DATABRICKS_WAREHOUSE_ID as a variable in
+      # each GitHub environment (dev/qa/prod) - never hardcode it in this repo.
+      BUNDLE_VAR_warehouse_id: ${{ vars.DATABRICKS_WAREHOUSE_ID }}
 
     steps:
 
@@ -330,6 +334,7 @@ jobs:
           : "${DATABRICKS_HOST:?Missing DEV workspace host}"
           : "${DATABRICKS_CLIENT_ID:?Missing DEV client ID}"
           : "${DATABRICKS_CLIENT_SECRET:?Missing DEV client secret}"
+          : "${BUNDLE_VAR_warehouse_id:?Missing DEV SQL warehouse ID - set DATABRICKS_WAREHOUSE_ID in the dev GitHub environment}"
 
           if [[ "$DATABRICKS_AUTH_TYPE" != "oauth-m2m" ]]; then
             echo "Invalid DEV authentication type."
@@ -379,6 +384,10 @@ jobs:
       # Feed the environment's CI service principal client ID into the bundle
       # variable cicd_sp_client_id (used for service_principal_name permissions).
       BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
+      # Feed the environment's SQL warehouse into the bundle variable warehouse_id
+      # (used by the BI dashboard). Set DATABRICKS_WAREHOUSE_ID as a variable in
+      # each GitHub environment (dev/qa/prod) - never hardcode it in this repo.
+      BUNDLE_VAR_warehouse_id: ${{ vars.DATABRICKS_WAREHOUSE_ID }}
 
     steps:
 
@@ -404,6 +413,7 @@ jobs:
           : "${DATABRICKS_HOST:?Missing QA workspace host}"
           : "${DATABRICKS_CLIENT_ID:?Missing QA client ID}"
           : "${DATABRICKS_CLIENT_SECRET:?Missing QA client secret}"
+          : "${BUNDLE_VAR_warehouse_id:?Missing QA SQL warehouse ID - set DATABRICKS_WAREHOUSE_ID in the qa GitHub environment}"
 
           if [[ "$DATABRICKS_AUTH_TYPE" != "oauth-m2m" ]]; then
             echo "Invalid QA authentication type."
@@ -451,6 +461,10 @@ jobs:
       # Feed the environment's CI service principal client ID into the bundle
       # variable cicd_sp_client_id (used for service_principal_name permissions).
       BUNDLE_VAR_cicd_sp_client_id: ${{ vars.DATABRICKS_CLIENT_ID }}
+      # Feed the environment's SQL warehouse into the bundle variable warehouse_id
+      # (used by the BI dashboard). Set DATABRICKS_WAREHOUSE_ID as a variable in
+      # each GitHub environment (dev/qa/prod) - never hardcode it in this repo.
+      BUNDLE_VAR_warehouse_id: ${{ vars.DATABRICKS_WAREHOUSE_ID }}
 
     steps:
 
@@ -476,6 +490,7 @@ jobs:
           : "${DATABRICKS_HOST:?Missing PROD workspace host}"
           : "${DATABRICKS_CLIENT_ID:?Missing PROD client ID}"
           : "${DATABRICKS_CLIENT_SECRET:?Missing PROD client secret}"
+          : "${BUNDLE_VAR_warehouse_id:?Missing PROD SQL warehouse ID - set DATABRICKS_WAREHOUSE_ID in the prod GitHub environment}"
 
           if [[ "$DATABRICKS_AUTH_TYPE" != "oauth-m2m" ]]; then
             echo "Invalid PROD authentication type."

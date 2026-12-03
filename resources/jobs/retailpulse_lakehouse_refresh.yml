@@ -15,3 +15,10 @@ resources:
 
           pipeline_task:
             pipeline_id: ${resources.pipelines.retailpulse_lakehouse_pipeline.id}
+
+        - task_key: refresh_bi_dashboard
+          depends_on:
+            - task_key: refresh_lakeflow_pipeline
+
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.retailpulse_bi.id}
