@@ -34,7 +34,7 @@ GOLD = spark.conf.get("spark.retailpulse.gold_schema", "gold").strip().lower()
 SOURCE = f"{CATALOG}.{SILVER}.inventory_events"
 TARGET = f"{CATALOG}.{GOLD}.fact_inventory_events"
 HARD = {'kafka_topic_required': 'kafka_topic IS NOT NULL', 'kafka_partition_required': 'kafka_partition IS NOT NULL', 'kafka_offset_required': 'kafka_offset IS NOT NULL', 'kafka_record_key_required': 'kafka_record_key IS NOT NULL', 'event_id_required': 'event_id IS NOT NULL AND length(trim(event_id)) > 0', 'movement_id_required': 'movement_id IS NOT NULL AND length(trim(movement_id)) > 0', 'product_id_required': 'product_id IS NOT NULL AND length(trim(product_id)) > 0', 'event_time_required': 'event_time IS NOT NULL', 'quantity_delta_required': 'quantity_delta IS NOT NULL'}
-WARN = {'product_dimension_resolved': 'product_id IS NULL OR product_sk IS NOT NULL', 'estimated_cost_nonnegative': 'unit_cost_minor IS NULL OR unit_cost_minor >= 0'}
+WARN = {'product_dimension_resolved': 'product_id IS NULL OR product_sk IS NOT NULL', 'estimated_cost_nonnegative': 'estimated_unit_cost_minor IS NULL OR estimated_unit_cost_minor >= 0'}
 
 @dp.table(name=TARGET, comment='One row per physical Kafka inventory-movement record. Quantity delta is signed; estimated costs from simulation are not actual procurement costs.', table_properties=GOLD_TABLE_PROPERTIES)
 @dp.expect_all_or_drop(HARD)
