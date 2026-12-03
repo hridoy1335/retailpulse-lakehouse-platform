@@ -34,7 +34,7 @@ GOLD = spark.conf.get("spark.retailpulse.gold_schema", "gold").strip().lower()
 SOURCE = f"{CATALOG}.{SILVER}.order_events"
 TARGET = f"{CATALOG}.{GOLD}.fact_order_events"
 HARD = {'kafka_topic_required': 'kafka_topic IS NOT NULL', 'kafka_partition_required': 'kafka_partition IS NOT NULL', 'kafka_offset_required': 'kafka_offset IS NOT NULL', 'kafka_record_key_required': 'kafka_record_key IS NOT NULL', 'event_id_required': 'event_id IS NOT NULL AND length(trim(event_id)) > 0', 'order_id_required': 'order_id IS NOT NULL AND length(trim(order_id)) > 0', 'event_time_required': 'event_time IS NOT NULL'}
-WARN = {'customer_dimension_resolved': 'customer_id IS NULL OR customer_sk IS NOT NULL', 'reported_amount_nonnegative': 'total_amount_minor IS NULL OR total_amount_minor >= 0'}
+WARN = {'customer_dimension_resolved': 'customer_id IS NULL OR customer_sk IS NOT NULL', 'reported_amount_nonnegative': 'reported_total_amount_minor IS NULL OR reported_total_amount_minor >= 0'}
 
 @dp.table(name=TARGET, comment='One row per physical Kafka order-event record. Kafka-reported amounts are operational payload values, not authoritative sales revenue.', table_properties=GOLD_TABLE_PROPERTIES)
 @dp.expect_all_or_drop(HARD)
