@@ -29,7 +29,7 @@ if _source_root is None:
 if str(_source_root) not in sys.path:
     sys.path.insert(0, str(_source_root))
 
-from retailpulse.gold.common.deterministic_keys import deterministic_entity_key
+from retailpulse.gold.common.deterministic_key import deterministic_entity_key
 from retailpulse.gold.common.validation import GOLD_TABLE_PROPERTIES, retain_unique_business_key_groups
 
 CATALOG = spark.conf.get("spark.retailpulse.catalog").strip().lower()
