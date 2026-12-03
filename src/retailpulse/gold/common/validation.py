@@ -3,7 +3,7 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
-GOLD_RULE_SET_VERSION = "retailpulse_gold_dq_v2"
+GOLD_RULE_SET_VERSION = "retailpulse_gold_dq_v3"
 GOLD_TABLE_PROPERTIES = {
     "retailpulse.layer": "gold",
     "retailpulse.rule_set_version": GOLD_RULE_SET_VERSION,
@@ -20,11 +20,6 @@ def retain_unique_business_key_groups(df: DataFrame, key_columns: list[str]) -> 
               .filter(F.col("_gold_key_group_count") == 1)
               .drop("_gold_key_group_count"))
 
-def kafka_record_key(topic_col="kafka_topic", partition_col="kafka_partition", offset_col="kafka_offset"):
-    """Stable physical Kafka message identity; does not retain streaming dedup state."""
-    return F.concat_ws("~", F.lit("KAFKA"), F.col(topic_col).cast("string"),
-                       F.col(partition_col).cast("string"), F.col(offset_col).cast("string"))
-
 def simulation_flag(df: DataFrame) -> DataFrame:
     """Identify synthetic messages without confusing them with source truth."""
     simulated = F.lit(False)
@@ -34,8 +29,6 @@ def simulation_flag(df: DataFrame) -> DataFrame:
         simulated = simulated | F.lower(F.coalesce(F.col("producer"), F.lit(""))).contains("simulator")
     return df.withColumn("is_simulated", simulated.cast("boolean"))
 
-def kafka_lineage(df: DataFrame) -> DataFrame:
-    """Standardize physical Kafka identity and simulated-data lineage."""
-    result = df.withColumn("kafka_record_key", kafka_record_key())
-    result = simulation_flag(result)
-    return result
+# Physical Kafka identity (kafka_record_key from topic/partition/offset) intentionally lives
+# in the silver streaming tables only; Gold facts are business-facing and keep event_id as
+# the sole event identity (rule set v3).

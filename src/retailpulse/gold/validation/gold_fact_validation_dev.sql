@@ -26,11 +26,11 @@ SELECT order_id, order_item_id, COUNT(*) AS duplicate_rows FROM retail_pulse_dev
 SELECT order_id, payment_sequential, COUNT(*) AS duplicate_rows FROM retail_pulse_dev.gold.fact_payments GROUP BY order_id, payment_sequential HAVING COUNT(*) > 1;
 SELECT review_id, order_id, COUNT(*) AS duplicate_rows FROM retail_pulse_dev.gold.fact_reviews GROUP BY review_id, order_id HAVING COUNT(*) > 1;
 
--- 5) Kafka physical record uniqueness; semantic event_id duplicates are separately measured.
-SELECT 'fact_order_events' AS table_name, COUNT(*) AS records, COUNT(DISTINCT kafka_record_key) AS unique_kafka_records, COUNT(DISTINCT event_id) AS unique_event_ids FROM retail_pulse_dev.gold.fact_order_events
-UNION ALL SELECT 'fact_inventory_events', COUNT(*), COUNT(DISTINCT kafka_record_key), COUNT(DISTINCT event_id) FROM retail_pulse_dev.gold.fact_inventory_events
-UNION ALL SELECT 'fact_shipment_events', COUNT(*), COUNT(DISTINCT kafka_record_key), COUNT(DISTINCT event_id) FROM retail_pulse_dev.gold.fact_shipment_events
-UNION ALL SELECT 'fact_customer_activity', COUNT(*), COUNT(DISTINCT kafka_record_key), COUNT(DISTINCT event_id) FROM retail_pulse_dev.gold.fact_customer_activity;
+-- 5) Event identity uniqueness; event_id is the gold-level event identity (physical Kafka lineage stays in silver).
+SELECT 'fact_order_events' AS table_name, COUNT(*) AS records, COUNT(DISTINCT event_id) AS unique_event_ids FROM retail_pulse_dev.gold.fact_order_events
+UNION ALL SELECT 'fact_inventory_events', COUNT(*), COUNT(DISTINCT event_id) FROM retail_pulse_dev.gold.fact_inventory_events
+UNION ALL SELECT 'fact_shipment_events', COUNT(*), COUNT(DISTINCT event_id) FROM retail_pulse_dev.gold.fact_shipment_events
+UNION ALL SELECT 'fact_customer_activity', COUNT(*), COUNT(DISTINCT event_id) FROM retail_pulse_dev.gold.fact_customer_activity;
 
 -- 6) Source reconciliation: Gold order-header count vs Silver.
 SELECT (SELECT COUNT(DISTINCT order_id) FROM retail_pulse_dev.silver.orders) AS silver_orders,
