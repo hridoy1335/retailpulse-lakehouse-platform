@@ -1,0 +1,8 @@
+---
+resources:
+  dashboards:
+    retailpulse_bi:
+      display_name: RetailPulse Business Intelligence
+      file_path: ../../src/dashboard/retailpulse_bi.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      embed_credentials: true
