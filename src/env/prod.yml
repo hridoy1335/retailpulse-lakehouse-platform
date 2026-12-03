@@ -17,6 +17,10 @@ targets:
       sample_percentage: 100
       secret_scope_name: retailpulse-prod-ingestion
 
+      # BI dashboard SQL warehouse: injected by CI via BUNDLE_VAR_warehouse_id from this
+      # GitHub environment's DATABRICKS_WAREHOUSE_ID variable. For local deploys use
+      # --var=warehouse_id=<prod-workspace-warehouse-id>.
+
     # ------------------------------------------------------------------------------------------------
     # NEON JOB SCHEDULE FOR Asia/Dhaka START 9AM AND STOP 6PM THIS RANGE EVERY 30 MINUTES TRIGGER
     # -------------------------------------------------------------------------------------------------

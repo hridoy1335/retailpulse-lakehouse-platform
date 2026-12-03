@@ -17,6 +17,10 @@ targets:
       sample_percentage: 30
       secret_scope_name: retailpulse-qa-ingestion
 
+      # BI dashboard SQL warehouse: injected by CI via BUNDLE_VAR_warehouse_id from this
+      # GitHub environment's DATABRICKS_WAREHOUSE_ID variable. For local deploys use
+      # --var=warehouse_id=<qa-workspace-warehouse-id>.
+
       neon_ingestion_cron: "0 0 9 * * ?"
       neon_ingestion_pause_status: UNPAUSED
 

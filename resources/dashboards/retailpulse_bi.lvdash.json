@@ -368,7 +368,7 @@
                   "lines": [
                     "**RetailPulse — Executive Overview**\n",
                     "\n",
-                    "Revenue = gross order value (items + freight) of orders excluding `canceled` and `unavailable`, in BRL. DEV environment: figures reflect a 10% deterministic sample of source data. Sidebar filters apply across all pages."
+                    "Revenue = gross order value (items + freight) of orders excluding `canceled` and `unavailable`, in BRL. Non-production environments show a deterministic sample of the source data (10% in dev, 30% in qa); prod is complete. Sidebar filters apply across all pages."
                   ],
                   "fields": []
                 }
