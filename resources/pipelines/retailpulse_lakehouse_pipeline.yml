@@ -68,6 +68,47 @@ resources:
         - notebook:
             path: ../../src/retailpulse/silver/ops/quarantine_kafka.py
 
+
+        # Gold shared helpers are plain Python files for package imports.
+        - file:
+            path: ../../src/retailpulse/gold/common/deterministic_key.py
+        - file:
+            path: ../../src/retailpulse/gold/common/validation.py
+
+        # Gold dimensions (Type 1 current-state dimensions + static date).
+        - notebook:
+            path: ../../src/retailpulse/gold/dim/dim_customer.py
+        - notebook:
+            path: ../../src/retailpulse/gold/dim/dim_product.py
+        - notebook:
+            path: ../../src/retailpulse/gold/dim/dim_seller.py
+        - notebook:
+            path: ../../src/retailpulse/gold/dim/dim_geography.py
+        - notebook:
+            path: ../../src/retailpulse/gold/dim/dim_date.py
+
+        # Gold facts (Olist historical facts + Kafka streaming event facts).
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_orders.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_order_items.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_payments.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_reviews.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_order_events.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_inventory_events.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_shipment_events.py
+        - notebook:
+            path: ../../src/retailpulse/gold/fact/fact_customer_activity.py
+
+        # Gold ops registry (self-updating data dictionary in the ops schema).
+        - notebook:
+            path: ../../src/retailpulse/gold/ops/gold_dataset_registry.py
+
       configuration:
         spark.retailpulse.environment: ${var.environment_name}
         spark.retailpulse.sample_percentage: ${var.sample_percentage}
@@ -77,6 +118,7 @@ resources:
         spark.retailpulse.catalog: ${var.catalog_name}
         spark.retailpulse.bronze_schema: ${var.bronze_schema_name}
         spark.retailpulse.silver_schema: ${var.silver_schema_name}
+        spark.retailpulse.gold_schema: ${var.gold_schema_name}
         spark.retailpulse.ops_schema: ${var.ops_schema_name}
         spark.retailpulse.source_root: ${workspace.file_path}/src
 
