@@ -5,7 +5,7 @@
       "displayName": "Reviews",
       "config": {
         "version": "1.1",
-        "source": "SELECT f.*, c.customer_state FROM retail_pulse_dev.gold.fact_reviews f LEFT JOIN retail_pulse_dev.gold.dim_customer c\n  ON f.customer_sk = c.customer_sk",
+        "source": "SELECT f.*, c.customer_state FROM gold.fact_reviews f LEFT JOIN gold.dim_customer c\n  ON f.customer_sk = c.customer_sk",
         "dimensions": [
           {
             "name": "review_score",
@@ -74,7 +74,7 @@
       "displayName": "Order Items",
       "config": {
         "version": "1.1",
-        "source": "SELECT f.*, cg.geolocation_state AS customer_state, sg.geolocation_state AS seller_state FROM retail_pulse_dev.gold.fact_order_items f LEFT JOIN retail_pulse_dev.gold.dim_geography cg\n  ON f.customer_geography_sk = cg.geography_sk\nLEFT JOIN retail_pulse_dev.gold.dim_geography sg\n  ON f.seller_geography_sk = sg.geography_sk",
+        "source": "SELECT f.*, cg.geolocation_state AS customer_state, sg.geolocation_state AS seller_state FROM gold.fact_order_items f LEFT JOIN gold.dim_geography cg\n  ON f.customer_geography_sk = cg.geography_sk\nLEFT JOIN gold.dim_geography sg\n  ON f.seller_geography_sk = sg.geography_sk",
         "dimensions": [
           {
             "name": "product_category",
@@ -164,7 +164,7 @@
       "displayName": "Orders",
       "config": {
         "version": "1.1",
-        "source": "SELECT f.*, c.customer_city, c.customer_state, c.customer_unique_id,\n       COUNT(*) OVER (PARTITION BY c.customer_unique_id) AS customer_order_count\nFROM retail_pulse_dev.gold.fact_orders f LEFT JOIN retail_pulse_dev.gold.dim_customer c\n  ON f.customer_sk = c.customer_sk",
+        "source": "SELECT f.*, c.customer_city, c.customer_state, c.customer_unique_id,\n       COUNT(*) OVER (PARTITION BY c.customer_unique_id) AS customer_order_count\nFROM gold.fact_orders f LEFT JOIN gold.dim_customer c\n  ON f.customer_sk = c.customer_sk",
         "dimensions": [
           {
             "name": "order_status",
@@ -308,7 +308,7 @@
       "displayName": "Payments",
       "config": {
         "version": "1.1",
-        "source": "SELECT f.*, c.customer_state FROM retail_pulse_dev.gold.fact_payments f LEFT JOIN retail_pulse_dev.gold.dim_customer c\n  ON f.customer_sk = c.customer_sk",
+        "source": "SELECT f.*, c.customer_state FROM gold.fact_payments f LEFT JOIN gold.dim_customer c\n  ON f.customer_sk = c.customer_sk",
         "dimensions": [
           {
             "name": "payment_type",
