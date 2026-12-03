@@ -73,8 +73,10 @@ variables:
     default: PAUSED
 
   warehouse_id:
-    description: SQL warehouse used by the BI dashboard (override per workspace in src/env qa/prod ymls)
-    default: 5b4b949d2e90065a
+    description: SQL warehouse used by the BI dashboard. NO default (hardcoded IDs break
+      other workspaces). CI injects it per environment via BUNDLE_VAR_warehouse_id from
+      each GitHub environment variable DATABRICKS_WAREHOUSE_ID; pass
+      --var=warehouse_id=<id> for local runs.
 
   pipeline_development:
     description: Run the Lakeflow pipeline in development mode
