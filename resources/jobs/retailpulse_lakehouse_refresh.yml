@@ -29,3 +29,10 @@ resources:
 
           dashboard_task:
             dashboard_id: ${resources.dashboards.retailpulse_data_ops.id}
+
+        - task_key: refresh_platform_monitoring_dashboard
+          depends_on:
+            - task_key: refresh_lakeflow_pipeline
+
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.retailpulse_platform_monitoring.id}

@@ -1,0 +1,1626 @@
+{
+  "datasets": [
+    {
+      "name": "billing_usage",
+      "displayName": "Billing Usage (90d, with estimated cost)",
+      "queryLines": [
+        "SELECT\n",
+        "  u.workspace_id,\n",
+        "  u.usage_date,\n",
+        "  u.sku_name,\n",
+        "  u.billing_origin_product,\n",
+        "  u.usage_unit,\n",
+        "  CAST(u.usage_quantity AS DOUBLE) AS usage_quantity,\n",
+        "  ROUND(CAST(u.usage_quantity AS DOUBLE) * COALESCE(p.price_per_unit, 0), 6) AS estimated_cost,\n",
+        "  CASE WHEN u.usage_unit = 'DBU' THEN 1 ELSE 0 END AS is_dbu,\n",
+        "  CASE WHEN u.usage_date >= current_date() - 7 THEN 1 ELSE 0 END AS is_last7,\n",
+        "  CASE WHEN u.usage_date >= current_date() - 30 THEN 1 ELSE 0 END AS is_last30\n",
+        "FROM system.billing.usage u\n",
+        "LEFT JOIN (\n",
+        "  SELECT sku_name, cloud,\n",
+        "         COALESCE(pricing.effective_list.default, pricing.default) AS price_per_unit\n",
+        "  FROM system.billing.list_prices\n",
+        "  WHERE price_end_time IS NULL\n",
+        ") p\n",
+        "  ON p.sku_name = u.sku_name AND p.cloud = u.cloud\n",
+        "WHERE u.usage_date >= current_date() - 90\n",
+        "  AND u.record_type = 'ORIGINAL'\n"
+      ]
+    },
+    {
+      "name": "top_consumers",
+      "displayName": "Top 10 Cost Consumers (30d)",
+      "queryLines": [
+        "SELECT\n",
+        "  CASE\n",
+        "    WHEN u.usage_metadata.job_name IS NOT NULL THEN u.usage_metadata.job_name\n",
+        "    WHEN u.usage_metadata.dlt_pipeline_id IS NOT NULL THEN CONCAT('SDP Pipeline ', u.usage_metadata.dlt_pipeline_id)\n",
+        "    WHEN u.usage_metadata.warehouse_id IS NOT NULL THEN CONCAT('SQL Warehouse ', u.usage_metadata.warehouse_id)\n",
+        "    ELSE CONCAT('Platform & other (', u.billing_origin_product, ')')\n",
+        "  END AS cost_context,\n",
+        "  ROUND(SUM(CAST(u.usage_quantity AS DOUBLE) * COALESCE(p.price_per_unit, 0)), 2) AS estimated_cost,\n",
+        "  ROUND(SUM(CASE WHEN u.usage_unit = 'DBU' THEN CAST(u.usage_quantity AS DOUBLE) ELSE 0 END), 1) AS dbu_used\n",
+        "FROM system.billing.usage u\n",
+        "LEFT JOIN (\n",
+        "  SELECT sku_name, cloud,\n",
+        "         COALESCE(pricing.effective_list.default, pricing.default) AS price_per_unit\n",
+        "  FROM system.billing.list_prices\n",
+        "  WHERE price_end_time IS NULL\n",
+        ") p\n",
+        "  ON p.sku_name = u.sku_name AND p.cloud = u.cloud\n",
+        "WHERE u.usage_date >= current_date() - 30\n",
+        "  AND u.record_type = 'ORIGINAL'\n",
+        "GROUP BY 1\n",
+        "ORDER BY estimated_cost DESC\n",
+        "LIMIT 10\n"
+      ]
+    },
+    {
+      "name": "job_runs",
+      "displayName": "Job Runs - terminal state (90d)",
+      "queryLines": [
+        "WITH terminal AS (\n",
+        "  SELECT workspace_id, job_id, run_id,\n",
+        "         MAX(COALESCE(run_name, CONCAT('job-', job_id))) AS run_name,\n",
+        "         MAX(trigger_type) AS trigger_type,\n",
+        "         MAX(result_state) AS result_state,\n",
+        "         MAX(termination_type) AS termination_type,\n",
+        "         MAX(period_start_time) AS run_started_at,\n",
+        "         MAX(COALESCE(run_duration_seconds, 0)) AS run_duration_seconds,\n",
+        "         MAX(COALESCE(queue_duration_seconds, 0)) AS queue_duration_seconds\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE period_start_time >= current_timestamp() - INTERVAL 90 DAYS\n",
+        "    AND result_state IS NOT NULL\n",
+        "  GROUP BY workspace_id, job_id, run_id\n",
+        ")\n",
+        "SELECT t.*,\n",
+        "  ROUND(t.run_duration_seconds / 60.0, 1) AS duration_minutes,\n",
+        "  CASE WHEN t.result_state = 'SUCCEEDED' THEN 1 ELSE 0 END AS is_success,\n",
+        "  CASE WHEN t.result_state IN ('ERROR', 'FAILED', 'TIMEDOUT') THEN 1 ELSE 0 END AS is_failed,\n",
+        "  CASE WHEN t.run_started_at >= current_timestamp() - INTERVAL 7 DAYS THEN 1 ELSE 0 END AS is_last7,\n",
+        "  CASE WHEN t.run_started_at >= current_timestamp() - INTERVAL 30 DAYS THEN 1 ELSE 0 END AS is_last30\n",
+        "FROM terminal t\n"
+      ]
+    },
+    {
+      "name": "failed_runs",
+      "displayName": "Recent Non-Success Job Runs (30d, latest 50)",
+      "queryLines": [
+        "WITH terminal AS (\n",
+        "  SELECT workspace_id, job_id, run_id,\n",
+        "         MAX(COALESCE(run_name, CONCAT('job-', job_id))) AS run_name,\n",
+        "         MAX(trigger_type) AS trigger_type,\n",
+        "         MAX(result_state) AS result_state,\n",
+        "         MAX(termination_type) AS termination_type,\n",
+        "         MAX(period_start_time) AS run_started_at,\n",
+        "         MAX(COALESCE(run_duration_seconds, 0)) AS run_duration_seconds\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE period_start_time >= current_timestamp() - INTERVAL 30 DAYS\n",
+        "    AND result_state IS NOT NULL\n",
+        "  GROUP BY workspace_id, job_id, run_id\n",
+        ")\n",
+        "SELECT workspace_id, job_id, run_id, run_name, trigger_type, result_state,\n",
+        "       termination_type, run_started_at,\n",
+        "       ROUND(run_duration_seconds / 60.0, 1) AS duration_minutes\n",
+        "FROM terminal\n",
+        "WHERE result_state <> 'SUCCEEDED'\n",
+        "ORDER BY run_started_at DESC\n",
+        "LIMIT 50\n"
+      ]
+    },
+    {
+      "name": "query_history",
+      "displayName": "SQL Query History (30d)",
+      "queryLines": [
+        "SELECT\n",
+        "  workspace_id,\n",
+        "  COALESCE(compute.warehouse_id, 'serverless / unspecified') AS warehouse_id,\n",
+        "  CAST(start_time AS DATE) AS start_date,\n",
+        "  execution_status,\n",
+        "  statement_id,\n",
+        "  CAST(total_duration_ms AS DOUBLE) AS total_duration_ms,\n",
+        "  CAST(execution_duration_ms AS DOUBLE) AS execution_duration_ms,\n",
+        "  CASE WHEN execution_status = 'FAILED' THEN 1 ELSE 0 END AS is_failed,\n",
+        "  CASE WHEN start_time >= current_timestamp() - INTERVAL 7 DAYS THEN 1 ELSE 0 END AS is_last7\n",
+        "FROM system.query.history\n",
+        "WHERE start_time >= current_timestamp() - INTERVAL 30 DAYS\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "cost_overview",
+      "displayName": "Platform Cost",
+      "layout": [
+        {
+          "widget": {
+            "name": "cost_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**RetailPulse Platform Cost Monitoring**\n",
+                    "\n",
+                    "Estimated spend built from `system.billing.usage` joined to `system.billing.list_prices` (effective list price per unit - an estimate, not contract pricing). KPIs cover the last 30 and 7 days; the trend and product views cover the last 30 days; the dataset holds 90 days so charts stay comparable. Use the **Filters** page to scope to a specific workspace."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "w_dbu_30d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "total_dbu",
+                      "expression": "SUM(`usage_quantity`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_dbu` IN (1)"
+                    },
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total DBUs (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_dbu",
+                  "displayName": "Total DBUs",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_cost_30d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "est_cost",
+                      "expression": "SUM(`estimated_cost`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Estimated Spend (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "est_cost",
+                  "displayName": "Estimated Spend",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_cost_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "est_cost",
+                      "expression": "SUM(`estimated_cost`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Estimated Spend (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "est_cost",
+                  "displayName": "Estimated Spend",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_avg_daily_cost_30d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "avg_daily_cost",
+                      "expression": "SUM(`estimated_cost`) / 30"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Avg Daily Spend (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_daily_cost",
+                  "displayName": "Avg Daily Spend",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_cost_trend",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "usage_day",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "est_cost",
+                      "expression": "SUM(`estimated_cost`)"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`billing_origin_product`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "area",
+              "frame": {
+                "title": "Daily Estimated Spend by Product (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_day",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "est_cost",
+                  "displayName": "Estimated Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 8,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_share_by_product",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "est_cost",
+                      "expression": "SUM(`estimated_cost`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "frame": {
+                "title": "Spend Share by Product (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "angle": {
+                  "fieldName": "est_cost",
+                  "displayName": "Estimated Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "displayName": "Product",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "top_skus_by_dbu",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "dbu",
+                      "expression": "SUM(`usage_quantity`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_dbu` IN (1)"
+                    },
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Top 10 SKUs by DBU (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "dbu",
+                  "displayName": "DBUs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "sku_name",
+                  "displayName": "SKU",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "dbu"
+                      }
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 6,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "top_consumers_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "top_consumers",
+                  "fields": [
+                    {
+                      "name": "cost_context",
+                      "expression": "`cost_context`"
+                    },
+                    {
+                      "name": "estimated_cost",
+                      "expression": "`estimated_cost`"
+                    },
+                    {
+                      "name": "dbu_used",
+                      "expression": "`dbu_used`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Top 10 Cost Consumers (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "cost_context",
+                    "displayName": "Consumer"
+                  },
+                  {
+                    "fieldName": "estimated_cost",
+                    "displayName": "Estimated Cost (USD)"
+                  },
+                  {
+                    "fieldName": "dbu_used",
+                    "displayName": "DBUs"
+                  }
+                ]
+              },
+              "displayRowNumbers": true,
+              "rowsPerPage": 25,
+              "freezeUpToColumnNumber": 1,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 14,
+            "width": 6,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "system_health",
+      "displayName": "System Health",
+      "layout": [
+        {
+          "widget": {
+            "name": "system_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**RetailPulse System Monitoring**\n",
+                    "\n",
+                    "Lakeflow job and SQL warehouse health from `system.lakeflow.job_run_timeline` and `system.query.history`. Job KPIs cover the last 7 days (terminal states only, one row per run); trends and per-job averages cover 30 days. Failures = terminal states ERROR / FAILED / TIMEDOUT. The non-success table lists the 50 most recent non-successful runs."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "w_job_runs_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "run_count",
+                      "expression": "COUNT(`run_id`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Job Runs (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "run_count",
+                  "displayName": "Job Runs",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_job_success_rate_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "success_rate",
+                      "expression": "AVG(`is_success`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Job Success Rate (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "success_rate",
+                  "displayName": "Success Rate",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_job_failures_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "failure_count",
+                      "expression": "SUM(`is_failed`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Failed Job Runs (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "failure_count",
+                  "displayName": "Failed Runs",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_avg_job_duration_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "avg_duration",
+                      "expression": "AVG(`duration_minutes`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Avg Job Duration (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_duration",
+                  "displayName": "Avg Duration (min)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_runs_by_outcome",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "run_day",
+                      "expression": "DATE_TRUNC('DAY', `run_started_at`)"
+                    },
+                    {
+                      "name": "run_count",
+                      "expression": "COUNT(`run_id`)"
+                    },
+                    {
+                      "name": "result_state",
+                      "expression": "`result_state`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Daily Job Runs by Outcome (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "run_day",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "run_count",
+                  "displayName": "Runs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "result_state",
+                  "displayName": "Outcome",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 8,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_duration_by_job",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "job_runs",
+                  "fields": [
+                    {
+                      "name": "run_name",
+                      "expression": "`run_name`"
+                    },
+                    {
+                      "name": "avg_duration",
+                      "expression": "AVG(`duration_minutes`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Avg Run Duration by Job (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_duration",
+                  "displayName": "Avg Duration (min)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "run_name",
+                  "displayName": "Job",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "avg_duration"
+                      }
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "failed_runs_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "failed_runs",
+                  "fields": [
+                    {
+                      "name": "run_name",
+                      "expression": "`run_name`"
+                    },
+                    {
+                      "name": "result_state",
+                      "expression": "`result_state`"
+                    },
+                    {
+                      "name": "termination_type",
+                      "expression": "`termination_type`"
+                    },
+                    {
+                      "name": "run_started_at",
+                      "expression": "`run_started_at`"
+                    },
+                    {
+                      "name": "duration_minutes",
+                      "expression": "`duration_minutes`"
+                    },
+                    {
+                      "name": "trigger_type",
+                      "expression": "`trigger_type`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Recent Non-Success Job Runs (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "run_name",
+                    "displayName": "Run"
+                  },
+                  {
+                    "fieldName": "result_state",
+                    "displayName": "Outcome"
+                  },
+                  {
+                    "fieldName": "termination_type",
+                    "displayName": "Termination"
+                  },
+                  {
+                    "fieldName": "run_started_at",
+                    "displayName": "Started At (UTC)"
+                  },
+                  {
+                    "fieldName": "duration_minutes",
+                    "displayName": "Duration (min)"
+                  },
+                  {
+                    "fieldName": "trigger_type",
+                    "displayName": "Trigger"
+                  }
+                ]
+              },
+              "displayRowNumbers": true,
+              "rowsPerPage": 25,
+              "freezeUpToColumnNumber": 1,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 7,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_queries_by_status",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "query_history",
+                  "fields": [
+                    {
+                      "name": "start_date",
+                      "expression": "`start_date`"
+                    },
+                    {
+                      "name": "query_count",
+                      "expression": "COUNT(`statement_id`)"
+                    },
+                    {
+                      "name": "execution_status",
+                      "expression": "`execution_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Daily SQL Warehouse Queries by Status (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "start_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "query_count",
+                  "displayName": "Queries",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "execution_status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 14,
+            "width": 5,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "w_sql_queries_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "query_history",
+                  "fields": [
+                    {
+                      "name": "query_count",
+                      "expression": "COUNT(`statement_id`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "SQL Queries (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "query_count",
+                  "displayName": "Queries",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_sql_failed_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "query_history",
+                  "fields": [
+                    {
+                      "name": "failed_count",
+                      "expression": "SUM(`is_failed`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Failed SQL Queries (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_count",
+                  "displayName": "Failed Queries",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 24,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_avg_query_duration_7d",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "query_history",
+                  "fields": [
+                    {
+                      "name": "avg_duration_sec",
+                      "expression": "AVG(`total_duration_ms`) / 1000"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Avg Query Duration (7d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "avg_duration_sec",
+                  "displayName": "Avg Duration (sec)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 24,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_query_duration_by_warehouse",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "query_history",
+                  "fields": [
+                    {
+                      "name": "warehouse_id",
+                      "expression": "`warehouse_id`"
+                    },
+                    {
+                      "name": "avg_duration_sec",
+                      "expression": "AVG(`total_duration_ms`) / 1000"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Avg Query Duration by Warehouse (30d)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "avg_duration_sec",
+                  "displayName": "Avg Duration (sec)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "warehouse_id",
+                  "displayName": "Warehouse",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "avg_duration_sec"
+                      }
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "filters",
+      "displayName": "Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "workspace_filter",
+            "queries": [
+              {
+                "name": "filter_domain",
+                "query": {
+                  "datasetName": "billing_usage",
+                  "fields": [
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Workspace",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "workspace_id",
+                    "queryName": "filter_domain",
+                    "displayName": "Workspace"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 4
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#E9EDF2",
+        "dark": "#0C1424"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FCFCFD",
+        "dark": "#152035"
+      },
+      "widgetBorderColor": {
+        "light": "#FCFCFD",
+        "dark": "#152035"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#5B8DEF"
+      },
+      "visualizationColors": [
+        "#3E7BD6",
+        "#52A870",
+        "#C89930",
+        "#C85070",
+        "#7E57C2",
+        "#2E86AB"
+      ],
+      "widgetHeaderAlignment": "LEFT",
+      "widgetPadding": 12,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 12,
+      "widgetShadow": 15,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#1F2A3A",
+            "dark": "#E6EAF2"
+          },
+          "fontSize": 13
+        },
+        "widgetTitle": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#101B2D",
+            "dark": "#F2F5FA"
+          },
+          "fontWeight": 600
+        },
+        "widgetDescription": {
+          "fontFamily": "Inter",
+          "fontColor": {
+            "light": "#5A6779",
+            "dark": "#A8B4C8"
+          },
+          "fontSize": 12
+        }
+      },
+      "gridLineColor": {
+        "light": "#D8DEE8",
+        "dark": "#2B3A55"
+      },
+      "axisLineColor": {
+        "light": "#C3CBD8",
+        "dark": "#3A4C6B"
+      },
+      "visualizationColorMappings": [
+        {
+          "value": "SUCCEEDED",
+          "color": "#52A870"
+        },
+        {
+          "value": "FINISHED",
+          "color": "#52A870"
+        },
+        {
+          "value": "ERROR",
+          "color": "#C85070"
+        },
+        {
+          "value": "FAILED",
+          "color": "#C85070"
+        },
+        {
+          "value": "TIMEDOUT",
+          "color": "#C85070"
+        },
+        {
+          "value": "CANCELLED",
+          "color": "#C89930"
+        },
+        {
+          "value": "CANCELED",
+          "color": "#C89930"
+        }
+      ]
+    }
+  }
+}
