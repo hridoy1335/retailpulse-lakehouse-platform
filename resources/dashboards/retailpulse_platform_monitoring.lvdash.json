@@ -125,6 +125,78 @@
         "FROM system.query.history\n",
         "WHERE start_time >= current_timestamp() - INTERVAL 30 DAYS\n"
       ]
+    },
+    {
+      "name": "network_usage",
+      "displayName": "Network Usage (90d, estimated cost)",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\n  u.workspace_id,\n  u.usage_date,\n  u.sku_name,\n  u.billing_origin_product,\n  u.usage_unit,\n  CAST(u.usage_quantity AS DOUBLE) AS usage_quantity,\n  ROUND(CAST(u.usage_quantity AS DOUBLE) * COALESCE(p.price_per_unit, 0), 6) AS estimated_cost,\n  CASE WHEN u.usage_date >= current_date() - 7 THEN 1 ELSE 0 END AS is_last7,\n  CASE WHEN u.usage_date >= current_date() - 30 THEN 1 ELSE 0 END AS is_last30\nFROM system.billing.usage u\nLEFT JOIN (\n  SELECT sku_name, cloud,\n         COALESCE(pricing.effective_list.default, pricing.default) AS price_per_unit\n  FROM system.billing.list_prices\n  WHERE price_end_time IS NULL\n) p\n  ON p.sku_name = u.sku_name AND p.cloud = u.cloud\nWHERE u.usage_date >= current_date() - 90\n  AND u.record_type = 'ORIGINAL'\n  AND (u.usage_type IN ('NETWORK_BYTES', 'NETWORK_BANDWIDTH') OR u.sku_name ILIKE '%EGRESS%')",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count"
+          },
+          {
+            "name": "total_spend",
+            "expr": "SUM(`estimated_cost`)",
+            "displayName": "Total Spend"
+          },
+          {
+            "name": "total_volume",
+            "expr": "SUM(`usage_quantity`)",
+            "displayName": "Total Volume"
+          },
+          {
+            "name": "avg_daily_spend_30d",
+            "expr": "SUM(CASE WHEN `is_last30` = 1 THEN `estimated_cost` ELSE 0 END) / 30.0",
+            "displayName": "Avg Daily Spend (30d)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "storage_usage",
+      "displayName": "Storage Usage (90d, estimated cost)",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\n  u.workspace_id,\n  u.usage_date,\n  u.sku_name,\n  u.billing_origin_product,\n  u.usage_unit,\n  CAST(u.usage_quantity AS DOUBLE) AS usage_quantity,\n  ROUND(CAST(u.usage_quantity AS DOUBLE) * COALESCE(p.price_per_unit, 0), 6) AS estimated_cost,\n  CASE WHEN u.usage_date >= current_date() - 7 THEN 1 ELSE 0 END AS is_last7,\n  CASE WHEN u.usage_date >= current_date() - 30 THEN 1 ELSE 0 END AS is_last30\nFROM system.billing.usage u\nLEFT JOIN (\n  SELECT sku_name, cloud,\n         COALESCE(pricing.effective_list.default, pricing.default) AS price_per_unit\n  FROM system.billing.list_prices\n  WHERE price_end_time IS NULL\n) p\n  ON p.sku_name = u.sku_name AND p.cloud = u.cloud\nWHERE u.usage_date >= current_date() - 90\n  AND u.record_type = 'ORIGINAL'\n  AND (u.usage_type = 'STORAGE_SPACE' OR u.sku_name ILIKE '%STORAGE%')",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count"
+          },
+          {
+            "name": "total_spend",
+            "expr": "SUM(`estimated_cost`)",
+            "displayName": "Total Spend"
+          },
+          {
+            "name": "total_volume",
+            "expr": "SUM(`usage_quantity`)",
+            "displayName": "Total Volume"
+          },
+          {
+            "name": "avg_daily_spend_30d",
+            "expr": "SUM(CASE WHEN `is_last30` = 1 THEN `estimated_cost` ELSE 0 END) / 30.0",
+            "displayName": "Avg Daily Spend (30d)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
     }
   ],
   "pages": [
@@ -1483,13 +1555,51 @@
             "name": "workspace_filter",
             "queries": [
               {
-                "name": "filter_domain",
+                "name": "dashboards/01f1ef9eaf141f938db706ce9587fd66/datasets/01f1efa0ed8517dca1dea864c0e8d430_workspace_id",
                 "query": {
                   "datasetName": "billing_usage",
                   "fields": [
                     {
                       "name": "workspace_id",
                       "expression": "`workspace_id`"
+                    },
+                    {
+                      "name": "workspace_id_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ef9eaf141f938db706ce9587fd66/datasets/01f1efa833ff1219af290447f01b965f_workspace_id",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    },
+                    {
+                      "name": "workspace_id_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1ef9eaf141f938db706ce9587fd66/datasets/01f1efa8286e13f7b1b395a88605b7ab_workspace_id",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    },
+                    {
+                      "name": "workspace_id_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
                     }
                   ],
                   "disaggregated": false
@@ -1498,17 +1608,27 @@
             ],
             "spec": {
               "version": 2,
-              "widgetType": "filter-multi-select",
               "frame": {
-                "title": "Workspace",
-                "showTitle": true
+                "showTitle": true,
+                "title": {
+                  "value": "Workspace",
+                  "fields": []
+                }
               },
+              "widgetType": "filter-multi-select",
               "encodings": {
                 "fields": [
                   {
                     "fieldName": "workspace_id",
-                    "queryName": "filter_domain",
-                    "displayName": "Workspace"
+                    "queryName": "dashboards/01f1ef9eaf141f938db706ce9587fd66/datasets/01f1efa0ed8517dca1dea864c0e8d430_workspace_id"
+                  },
+                  {
+                    "fieldName": "workspace_id",
+                    "queryName": "dashboards/01f1ef9eaf141f938db706ce9587fd66/datasets/01f1efa833ff1219af290447f01b965f_workspace_id"
+                  },
+                  {
+                    "fieldName": "workspace_id",
+                    "queryName": "dashboards/01f1ef9eaf141f938db706ce9587fd66/datasets/01f1efa8286e13f7b1b395a88605b7ab_workspace_id"
                   }
                 ]
               }
@@ -1523,6 +1643,1130 @@
         }
       ],
       "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "storage",
+      "displayName": "Storage",
+      "layout": [
+        {
+          "widget": {
+            "name": "w_storage_spend_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Estimated Storage Spend (30d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_spend)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Estimated Spend"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_storage_spend_7d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Estimated Storage Spend (7d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_spend)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Estimated Spend"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_storage_volume_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_volume)",
+                      "expression": "MEASURE(`total_volume`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Storage Volume (30d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_volume)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Volume"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_storage_avg_daily_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "measure(avg_daily_spend_30d)",
+                      "expression": "MEASURE(`avg_daily_spend_30d`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Daily Storage Spend (30d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(avg_daily_spend_30d)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Avg Daily Spend"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "storage_daily_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily Storage Spend by SKU (30d)"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(total_spend)",
+                  "displayName": "Estimated Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "displayName": "SKU",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 8,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "storage_share_by_sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Storage Spend Share by SKU (30d)"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(total_spend)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Estimated Cost (USD)"
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "displayName": "SKU",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "storage_by_sku_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "usage_unit",
+                      "expression": "`usage_unit`"
+                    },
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    },
+                    {
+                      "name": "measure(total_volume)",
+                      "expression": "MEASURE(`total_volume`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Storage Spend & Volume by SKU (30d)"
+              },
+              "version": 2,
+              "displayRowNumbers": true,
+              "freezeUpToColumnNumber": 1,
+              "rowsPerPage": 25,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sku_name",
+                    "displayName": "SKU"
+                  },
+                  {
+                    "fieldName": "billing_origin_product",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "usage_unit",
+                    "displayName": "Unit"
+                  },
+                  {
+                    "fieldName": "measure(total_spend)",
+                    "headerAlignment": "right",
+                    "displayName": "Estimated Cost (USD)"
+                  },
+                  {
+                    "fieldName": "measure(total_volume)",
+                    "headerAlignment": "right",
+                    "displayName": "Volume"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 7,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "storage_by_workspace",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "storage_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    },
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Storage Spend by Workspace (30d)"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(total_spend)",
+                  "displayName": "Estimated Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "workspace_id",
+                  "displayName": "Workspace",
+                  "scale": {
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    },
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "measure(total_spend)"
+                      }
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 14,
+            "width": 5,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "storage_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**RetailPulse Storage Monitoring**\n",
+                    "\n",
+                    "Estimated storage spend and volume built from `system.billing.usage` (STORAGE_SPACE usage and storage SKUs) joined to `system.billing.list_prices` (effective list price per unit - an estimate, not contract pricing). KPIs cover the last 30 and 7 days; the trend and breakdown views cover the last 30 days; the dataset holds 90 days. Use the **Filters** page to scope to a specific workspace."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "networking",
+      "displayName": "Networking",
+      "layout": [
+        {
+          "widget": {
+            "name": "w_network_spend_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Estimated Network Spend (30d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_spend)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Estimated Spend"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_network_spend_7d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last7` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Estimated Network Spend (7d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_spend)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Estimated Spend"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_network_volume_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_volume)",
+                      "expression": "MEASURE(`total_volume`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Network Volume (30d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(total_volume)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Volume"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "w_network_avg_daily_30d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "measure(avg_daily_spend_30d)",
+                      "expression": "MEASURE(`avg_daily_spend_30d`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Daily Network Spend (30d)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(avg_daily_spend_30d)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  },
+                  "rowNumber": 0,
+                  "displayName": "Avg Daily Spend"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "network_daily_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily Network Spend by SKU (30d)"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "stack"
+              },
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(total_spend)",
+                  "displayName": "Estimated Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "displayName": "SKU",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 8,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "network_share_by_sku",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    },
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Network Spend Share by SKU (30d)"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "measure(total_spend)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Estimated Cost (USD)"
+                },
+                "color": {
+                  "fieldName": "sku_name",
+                  "displayName": "SKU",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "network_by_sku_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "sku_name",
+                      "expression": "`sku_name`"
+                    },
+                    {
+                      "name": "billing_origin_product",
+                      "expression": "`billing_origin_product`"
+                    },
+                    {
+                      "name": "usage_unit",
+                      "expression": "`usage_unit`"
+                    },
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    },
+                    {
+                      "name": "measure(total_volume)",
+                      "expression": "MEASURE(`total_volume`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Network Spend & Volume by SKU (30d)"
+              },
+              "version": 2,
+              "displayRowNumbers": true,
+              "freezeUpToColumnNumber": 1,
+              "rowsPerPage": 25,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "sku_name",
+                    "displayName": "SKU"
+                  },
+                  {
+                    "fieldName": "billing_origin_product",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "usage_unit",
+                    "displayName": "Unit"
+                  },
+                  {
+                    "fieldName": "measure(total_spend)",
+                    "headerAlignment": "right",
+                    "displayName": "Estimated Cost (USD)"
+                  },
+                  {
+                    "fieldName": "measure(total_volume)",
+                    "headerAlignment": "right",
+                    "displayName": "Volume"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 7,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "network_by_workspace",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "network_usage",
+                  "fields": [
+                    {
+                      "name": "measure(total_spend)",
+                      "expression": "MEASURE(`total_spend`)"
+                    },
+                    {
+                      "name": "workspace_id",
+                      "expression": "`workspace_id`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`is_last30` IN (1)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "MEASURE(`total_spend`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Network Spend by Workspace (30d)"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(total_spend)",
+                  "displayName": "Estimated Cost (USD)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "workspace_id",
+                  "displayName": "Workspace",
+                  "scale": {
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    },
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "measure(total_spend)"
+                      }
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 14,
+            "width": 5,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "network_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**RetailPulse Networking Monitoring**\n",
+                    "\n",
+                    "Estimated network/egress spend and volume built from `system.billing.usage` (network bytes, bandwidth and egress SKUs: internet, inter-region, inter-AZ) joined to `system.billing.list_prices` (effective list price per unit - an estimate, not contract pricing). KPIs cover the last 30 and 7 days; the trend and breakdown views cover the last 30 days; the dataset holds 90 days. Use the **Filters** page to scope to a specific workspace."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
       "layoutVersion": "GRID_V1"
     }
   ],
