@@ -1,0 +1,3727 @@
+{
+  "datasets": [
+    {
+      "name": "ops_overview",
+      "displayName": "Ops Overview KPIs",
+      "queryLines": [
+        "WITH latest_run AS (\n",
+        "  SELECT * FROM ops.ingestion_run_audit\n",
+        "  WHERE run_started_at = (SELECT MAX(run_started_at) FROM ops.ingestion_run_audit)\n",
+        "),\n",
+        "kpi AS (\n",
+        "  SELECT\n",
+        "    (SELECT COUNT(*) FROM ops.ingestion_table_registry WHERE is_active = TRUE) AS configured_tables,\n",
+        "    (SELECT COUNT(*) FROM ops.ingestion_run_audit) AS total_runs,\n",
+        "    (SELECT COUNT(*) FROM ops.ingestion_run_audit WHERE status = 'SUCCESS') AS successful_runs,\n",
+        "    (SELECT COUNT(*) FROM ops.ingestion_run_audit WHERE status = 'FAILED') AS failed_runs,\n",
+        "    (SELECT COALESCE(SUM(source_rows_read), 0) FROM ops.ingestion_run_audit) AS total_rows_read,\n",
+        "    (SELECT COALESCE(SUM(rows_inserted), 0) FROM ops.ingestion_run_audit) AS total_rows_inserted,\n",
+        "    ((SELECT COUNT(*) FROM ops.silver_quarantine_neon) + (SELECT COUNT(*) FROM ops.silver_quarantine_kafka)) AS total_quarantined,\n",
+        "    (SELECT COUNT(*) FROM ops.gold_dataset_registry) AS gold_datasets,\n",
+        "    (SELECT COUNT(*) FROM latest_run WHERE status = 'SUCCESS') AS latest_run_successes,\n",
+        "    (SELECT COUNT(*) FROM latest_run WHERE status = 'FAILED') AS latest_run_failures,\n",
+        "    (SELECT MAX(run_started_at) FROM ops.ingestion_run_audit) AS latest_run_started_at\n",
+        ")\n",
+        "SELECT *, CASE WHEN latest_run_failures > 0 THEN 'FAILED' WHEN latest_run_successes > 0 THEN 'SUCCESS' ELSE 'NO RUNS' END AS latest_run_status\n",
+        "FROM kpi\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "run_audit",
+      "displayName": "Ingestion Run Audit (historical)",
+      "queryLines": [
+        "SELECT run_id, environment, source_system, source_table, target_table, load_type, status,\n",
+        "       run_started_at, run_completed_at,\n",
+        "       ROUND((UNIX_TIMESTAMP(run_completed_at) - UNIX_TIMESTAMP(run_started_at)) / 60.0, 1) AS duration_minutes,\n",
+        "       source_rows_read, rows_after_sampling, rows_inserted, error_message\n",
+        "FROM ops.ingestion_run_audit\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "latest_table_state",
+      "displayName": "Latest Ingestion State per Source Table",
+      "queryLines": [
+        "WITH latest_audit AS (\n",
+        "  SELECT source_table, status, run_started_at, run_completed_at, source_rows_read, rows_inserted, error_message,\n",
+        "         ROW_NUMBER() OVER (PARTITION BY source_table ORDER BY run_started_at DESC, run_completed_at DESC) AS rn\n",
+        "  FROM ops.ingestion_run_audit\n",
+        "),\n",
+        "quarantine_counts AS (\n",
+        "  SELECT source_table, COUNT(*) AS quarantined_records FROM (\n",
+        "    SELECT source_table FROM ops.silver_quarantine_neon\n",
+        "    UNION ALL\n",
+        "    SELECT source_table FROM ops.silver_quarantine_kafka\n",
+        "  ) GROUP BY source_table\n",
+        ")\n",
+        "SELECT r.environment, r.source_system, r.source_table, r.target_table,\n",
+        "       r.load_strategy AS ingestion_strategy, r.is_active, r.lookback_hours, r.snapshot_interval_hours,\n",
+        "       w.last_successful_watermark, w.last_success_at, w.last_snapshot_at, w.last_successful_run_id,\n",
+        "       la.status AS latest_status, la.run_started_at AS latest_run_started_at, la.run_completed_at AS latest_run_completed_at,\n",
+        "       la.source_rows_read AS latest_rows_read, la.rows_inserted AS latest_rows_inserted,\n",
+        "       la.error_message AS latest_error_message,\n",
+        "       ROUND((UNIX_TIMESTAMP(current_timestamp()) - UNIX_TIMESTAMP(w.last_success_at)) / 3600.0, 1) AS hours_since_last_success,\n",
+        "       CASE WHEN w.last_success_at IS NULL THEN 'NEVER SUCCEEDED'\n",
+        "            WHEN (UNIX_TIMESTAMP(current_timestamp()) - UNIX_TIMESTAMP(w.last_success_at)) / 3600.0 > 24 THEN 'STALE'\n",
+        "            ELSE 'CURRENT' END AS staleness_status,\n",
+        "       COALESCE(qc.quarantined_records, 0) AS quarantined_records\n",
+        "FROM ops.ingestion_table_registry r\n",
+        "LEFT JOIN ops.ingestion_watermarks w\n",
+        "  ON w.environment = r.environment AND w.source_table = r.source_table\n",
+        "LEFT JOIN latest_audit la\n",
+        "  ON la.source_table = r.source_table AND la.rn = 1\n",
+        "LEFT JOIN quarantine_counts qc\n",
+        "  ON qc.source_table = r.source_table\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "membership_summary",
+      "displayName": "Sampling Membership Summary",
+      "queryLines": [
+        "SELECT environment, sample_percentage, sample_version, sample_bucket, COUNT(*) AS member_count\n",
+        "FROM ops.sample_membership\n",
+        "GROUP BY environment, sample_percentage, sample_version, sample_bucket\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "membership_daily",
+      "displayName": "Sampling Membership Daily",
+      "queryLines": [
+        "SELECT environment, CAST(first_seen_at AS DATE) AS first_seen_date, COUNT(*) AS new_members\n",
+        "FROM ops.sample_membership\n",
+        "GROUP BY environment, CAST(first_seen_at AS DATE)\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "sample_expected",
+      "displayName": "Expected Sampling Configuration (platform-wide)",
+      "queryLines": [
+        "SELECT 'dev' AS environment, 10 AS expected_sample_percentage\n",
+        "UNION ALL SELECT 'qa', 30\n",
+        "UNION ALL SELECT 'prod', 100\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "quarantine_records",
+      "displayName": "Silver Quarantine Records (no payloads)",
+      "queryLines": [
+        "SELECT 'NEON' AS quarantine_source, environment, source_system, source_table, kafka_topic,\n",
+        "       rule_set_version, source_ingest_at, source_run_id, SIZE(violation_codes) AS violation_count\n",
+        "FROM ops.silver_quarantine_neon\n",
+        "UNION ALL\n",
+        "SELECT 'KAFKA', environment, source_system, source_table, kafka_topic,\n",
+        "       rule_set_version, source_ingest_at, source_run_id, SIZE(violation_codes)\n",
+        "FROM ops.silver_quarantine_kafka\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "quarantine_violations",
+      "displayName": "Silver Quarantine Violations by Rule",
+      "queryLines": [
+        "SELECT 'NEON' AS quarantine_source, environment, source_system, source_table, kafka_topic,\n",
+        "       rule_set_version, source_ingest_at, violation_code\n",
+        "FROM ops.silver_quarantine_neon\n",
+        "LATERAL VIEW EXPLODE(violation_codes) v AS violation_code\n",
+        "UNION ALL\n",
+        "SELECT 'KAFKA', environment, source_system, source_table, kafka_topic,\n",
+        "       rule_set_version, source_ingest_at, violation_code\n",
+        "FROM ops.silver_quarantine_kafka\n",
+        "LATERAL VIEW EXPLODE(violation_codes) v AS violation_code\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    },
+    {
+      "name": "gold_registry",
+      "displayName": "Gold Dataset Registry Profile",
+      "queryLines": [
+        "SELECT dataset_name, dataset_fqn, dataset_role, lakeflow_dataset_type, scd_type, fact_pattern,\n",
+        "       implementation_status, record_count, column_count,\n",
+        "       latest_business_timestamp, latest_source_ingest_at,\n",
+        "       ROUND((UNIX_TIMESTAMP(current_timestamp()) - UNIX_TIMESTAMP(latest_source_ingest_at)) / 3600.0, 1) AS hours_since_ingest,\n",
+        "       CASE WHEN latest_source_ingest_at IS NULL THEN 'MISSING PROFILE'\n",
+        "            WHEN (UNIX_TIMESTAMP(current_timestamp()) - UNIX_TIMESTAMP(latest_source_ingest_at)) / 3600.0 > 24 THEN 'STALE'\n",
+        "            ELSE 'FRESH' END AS freshness_status,\n",
+        "       CASE WHEN latest_source_ingest_at IS NULL THEN 1 ELSE 0 END AS missing_freshness_profile\n",
+        "FROM ops.gold_dataset_registry\n"
+      ],
+      "catalog": "retail_pulse_dev",
+      "schema": "ops"
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Operations Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "overview_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**RetailPulse Data Operations**\n",
+                    "\n",
+                    "Platform health across the Bronze, Silver and Gold layers of this environment's Unity Catalog. KPIs aggregate **all recorded ingestion runs** (historical); the Latest Ingestion Execution row reflects the most recent run only. Rows Read / Inserted sum every audit row (grain: one row per source table per run; verified unique). Quarantined = rows rejected by critical Silver data-quality rules (replay source stays in Bronze). Freshness thresholds: STALE when the last successful run or latest source ingest is older than 24 hours."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_configured_tables",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "configured_tables",
+                      "expression": "SUM(`configured_tables`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Configured Ingestion Tables",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "configured_tables",
+                  "displayName": "Configured Ingestion Tables",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_runs",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "total_runs",
+                      "expression": "SUM(`total_runs`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Ingestion Runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_runs",
+                  "displayName": "Total Ingestion Runs",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_successful_runs",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "successful_runs",
+                      "expression": "SUM(`successful_runs`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Successful Runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "successful_runs",
+                  "displayName": "Successful Runs",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_failed_runs",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "failed_runs",
+                      "expression": "SUM(`failed_runs`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Failed Runs",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "failed_runs",
+                  "displayName": "Failed Runs",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rows_read",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "total_rows_read",
+                      "expression": "SUM(`total_rows_read`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Rows Read (all runs)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_rows_read",
+                  "displayName": "Total Rows Read",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rows_inserted",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "total_rows_inserted",
+                      "expression": "SUM(`total_rows_inserted`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Rows Inserted (all runs)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_rows_inserted",
+                  "displayName": "Total Rows Inserted",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 6,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_quarantined",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "total_quarantined",
+                      "expression": "SUM(`total_quarantined`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Quarantined Records (Silver)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_quarantined",
+                  "displayName": "Quarantined Records",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gold_datasets",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "gold_datasets",
+                      "expression": "SUM(`gold_datasets`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Registered Gold Datasets",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "gold_datasets",
+                  "displayName": "Registered Gold Datasets",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 6,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "latest_run_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "ops_overview",
+                  "fields": [
+                    {
+                      "name": "latest_run_status",
+                      "expression": "`latest_run_status`"
+                    },
+                    {
+                      "name": "latest_run_started_at",
+                      "expression": "`latest_run_started_at`"
+                    },
+                    {
+                      "name": "latest_run_successes",
+                      "expression": "`latest_run_successes`"
+                    },
+                    {
+                      "name": "latest_run_failures",
+                      "expression": "`latest_run_failures`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Latest Ingestion Execution (most recent run only)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "latest_run_status",
+                    "displayName": "Overall Status"
+                  },
+                  {
+                    "fieldName": "latest_run_started_at",
+                    "displayName": "Run Started"
+                  },
+                  {
+                    "fieldName": "latest_run_successes",
+                    "displayName": "Tables Succeeded"
+                  },
+                  {
+                    "fieldName": "latest_run_failures",
+                    "displayName": "Tables Failed"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 4
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "bronze_ingestion",
+      "displayName": "Bronze Ingestion",
+      "layout": [
+        {
+          "widget": {
+            "name": "bronze_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**Bronze Ingestion Monitoring**\n",
+                    "\n",
+                    "Source: `ops.ingestion_table_registry` (one row per configured source table), `ops.ingestion_watermarks` (current-state watermark per table) and `ops.ingestion_run_audit` (historical, one row per table per run; verified unique on run + source table). 'Latest' views take the newest audit row per source table, so history never inflates current status. Staleness threshold: no successful run within 24 hours."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "latest_status_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "ingestion_strategy",
+                      "expression": "`ingestion_strategy`"
+                    },
+                    {
+                      "name": "latest_status",
+                      "expression": "`latest_status`"
+                    },
+                    {
+                      "name": "latest_run_started_at",
+                      "expression": "`latest_run_started_at`"
+                    },
+                    {
+                      "name": "latest_rows_read",
+                      "expression": "`latest_rows_read`"
+                    },
+                    {
+                      "name": "latest_rows_inserted",
+                      "expression": "`latest_rows_inserted`"
+                    },
+                    {
+                      "name": "staleness_status",
+                      "expression": "`staleness_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Latest Ingestion Status by Source Table",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source Table"
+                  },
+                  {
+                    "fieldName": "ingestion_strategy",
+                    "displayName": "Strategy"
+                  },
+                  {
+                    "fieldName": "latest_status",
+                    "displayName": "Latest Status"
+                  },
+                  {
+                    "fieldName": "latest_run_started_at",
+                    "displayName": "Latest Run Started"
+                  },
+                  {
+                    "fieldName": "latest_rows_read",
+                    "displayName": "Rows Read (latest)"
+                  },
+                  {
+                    "fieldName": "latest_rows_inserted",
+                    "displayName": "Rows Inserted (latest)"
+                  },
+                  {
+                    "fieldName": "staleness_status",
+                    "displayName": "Staleness"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "status_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "run_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Runs by Status (all history)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SUCCESS",
+                        "color": "#3A9D5D"
+                      },
+                      {
+                        "value": "FAILED",
+                        "color": "#C0392B"
+                      },
+                      {
+                        "value": "SKIPPED",
+                        "color": "#E07B39"
+                      }
+                    ]
+                  }
+                },
+                "y": {
+                  "fieldName": "run_count",
+                  "displayName": "Table-Runs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "strategy_pie",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "ingestion_strategy",
+                      "expression": "`ingestion_strategy`"
+                    },
+                    {
+                      "name": "table_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "frame": {
+                "title": "Configured Ingestion Strategy Distribution",
+                "showTitle": true
+              },
+              "encodings": {
+                "angle": {
+                  "fieldName": "table_count",
+                  "displayName": "Tables",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "ingestion_strategy",
+                  "displayName": "Strategy",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "run_history_line",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "run_day",
+                      "expression": "DATE_TRUNC('DAY', `run_started_at`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "run_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Ingestion Run History over Time (table-runs per day)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "run_day",
+                  "displayName": "Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "run_count",
+                  "displayName": "Table-Runs",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "Status",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "SUCCESS",
+                        "color": "#3A9D5D"
+                      },
+                      {
+                        "value": "FAILED",
+                        "color": "#C0392B"
+                      },
+                      {
+                        "value": "SKIPPED",
+                        "color": "#E07B39"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "rows_read_inserted_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "rows_read",
+                      "expression": "SUM(`source_rows_read`)"
+                    },
+                    {
+                      "name": "rows_inserted",
+                      "expression": "SUM(`rows_inserted`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Rows Read vs Rows Inserted by Source Table (all runs)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "source_table",
+                  "displayName": "Source Table",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    }
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "rows_read",
+                      "displayName": "Rows Read"
+                    },
+                    {
+                      "fieldName": "rows_inserted",
+                      "displayName": "Rows Inserted"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "mark": {
+                "layout": "group"
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "watermark_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "last_successful_watermark",
+                      "expression": "`last_successful_watermark`"
+                    },
+                    {
+                      "name": "last_success_at",
+                      "expression": "`last_success_at`"
+                    },
+                    {
+                      "name": "last_snapshot_at",
+                      "expression": "`last_snapshot_at`"
+                    },
+                    {
+                      "name": "hours_since_last_success",
+                      "expression": "`hours_since_last_success`"
+                    },
+                    {
+                      "name": "staleness_status",
+                      "expression": "`staleness_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Latest Watermark & Snapshot Progress by Table",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source Table"
+                  },
+                  {
+                    "fieldName": "last_successful_watermark",
+                    "displayName": "Last Successful Watermark"
+                  },
+                  {
+                    "fieldName": "last_success_at",
+                    "displayName": "Last Success At"
+                  },
+                  {
+                    "fieldName": "last_snapshot_at",
+                    "displayName": "Last Snapshot At"
+                  },
+                  {
+                    "fieldName": "hours_since_last_success",
+                    "displayName": "Hours Since Success"
+                  },
+                  {
+                    "fieldName": "staleness_status",
+                    "displayName": "Staleness"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "stale_hours_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "hours_since_success",
+                      "expression": "SUM(`hours_since_last_success`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Ingestion Progress Age — Hours Since Last Successful Run (STALE over 24h)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "source_table",
+                  "displayName": "Source Table",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "hours_since_success"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "hours_since_success",
+                  "displayName": "Hours Since Last Success",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "failed_errors_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "run_started_at",
+                      "expression": "`run_started_at`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "load_type",
+                      "expression": "`load_type`"
+                    },
+                    {
+                      "name": "duration_minutes",
+                      "expression": "`duration_minutes`"
+                    },
+                    {
+                      "name": "error_message",
+                      "expression": "`error_message`"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`status` IN ('FAILED')"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Failed Runs — Error Details",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "run_started_at",
+                    "displayName": "Run Started"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source Table"
+                  },
+                  {
+                    "fieldName": "load_type",
+                    "displayName": "Load Type"
+                  },
+                  {
+                    "fieldName": "duration_minutes",
+                    "displayName": "Duration (min)"
+                  },
+                  {
+                    "fieldName": "error_message",
+                    "displayName": "Error Message"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 19,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "environment_sampling",
+      "displayName": "Environment Sampling",
+      "layout": [
+        {
+          "widget": {
+            "name": "sampling_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**Environment Sampling Monitoring**\n",
+                    "\n",
+                    "`ops.sample_membership` stores **only selected cohort members** (one row per sampled order id; verified unique, no nulls). The unselected population is not recorded in this table, so a selected-vs-unselected split cannot be computed from Ops metadata — and because sampling is applied in the source query, `rows_after_sampling` equals `source_rows_read` on every audit row, so a measured sampling percentage is not derivable either. Expected platform configuration (DEV 10% / QA 30% / PROD 100%) is shown separately from the configured percentage recorded in this workspace's membership data. Each workspace's dashboard sees only its own environment's records. No individual customer or order identifiers are displayed."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_members",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "membership_summary",
+                  "fields": [
+                    {
+                      "name": "member_count",
+                      "expression": "SUM(`member_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Cohort Members (selected orders)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "member_count",
+                  "displayName": "Cohort Members",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_sample_pct",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "membership_summary",
+                  "fields": [
+                    {
+                      "name": "configured_pct",
+                      "expression": "AVG(`sample_percentage`) / 100"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Configured Sample % (this workspace)",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "configured_pct",
+                  "displayName": "Configured Sample %",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "expected_config_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "sample_expected",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "expected_sample_percentage",
+                      "expression": "`expected_sample_percentage`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Expected Sampling Configuration (platform-wide, by workspace)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment"
+                  },
+                  {
+                    "fieldName": "expected_sample_percentage",
+                    "displayName": "Expected Sample %"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "bucket_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "membership_summary",
+                  "fields": [
+                    {
+                      "name": "sample_bucket",
+                      "expression": "`sample_bucket`"
+                    },
+                    {
+                      "name": "members",
+                      "expression": "SUM(`member_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Sampling Membership Distribution by Bucket",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "sample_bucket",
+                  "displayName": "Sample Bucket",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "members",
+                  "displayName": "Members",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "membership_trend",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "membership_daily",
+                  "fields": [
+                    {
+                      "name": "first_seen_date",
+                      "expression": "`first_seen_date`"
+                    },
+                    {
+                      "name": "new_members",
+                      "expression": "SUM(`new_members`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "New Cohort Members by First Seen Date",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "first_seen_date",
+                  "displayName": "First Seen Date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "new_members",
+                  "displayName": "New Members",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "env_summary_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "membership_summary",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    },
+                    {
+                      "name": "sample_version",
+                      "expression": "`sample_version`"
+                    },
+                    {
+                      "name": "members",
+                      "expression": "SUM(`member_count`)"
+                    },
+                    {
+                      "name": "buckets_in_use",
+                      "expression": "COUNT(DISTINCT `sample_bucket`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Sampling by Environment (this workspace's records only)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Environment"
+                  },
+                  {
+                    "fieldName": "sample_version",
+                    "displayName": "Sample Version"
+                  },
+                  {
+                    "fieldName": "members",
+                    "displayName": "Cohort Members"
+                  },
+                  {
+                    "fieldName": "buckets_in_use",
+                    "displayName": "Buckets In Use"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 4
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "silver_data_quality",
+      "displayName": "Silver Data Quality",
+      "layout": [
+        {
+          "widget": {
+            "name": "dq_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**Silver Data Quality Monitoring**\n",
+                    "\n",
+                    "Quarantine sources: `ops.silver_quarantine_neon` (materialized view, Bronze Neon records rejected by critical Silver rules) and `ops.silver_quarantine_kafka` (streaming table, invalid Confluent Kafka events). Both tables are verified to share the same column set. Raw payloads (`record_payload_json`, `kafka_payload_base64`), business keys and source record ids are deliberately **not** shown on this dashboard. Rule-level counts explode `violation_codes`, so a record failing two rules counts once per rule."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_neon_quarantine",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "neon_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`quarantine_source` IN ('NEON')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Neon Quarantined Records",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "neon_count",
+                  "displayName": "Neon Quarantined",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_kafka_quarantine",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "kafka_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`quarantine_source` IN ('KAFKA')"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Kafka Quarantined Records",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "kafka_count",
+                  "displayName": "Kafka Quarantined",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_quarantine",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "total_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Quarantined Records",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_count",
+                  "displayName": "Total Quarantined",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_violations",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "violation_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Rule-Level Violations",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "violation_count",
+                  "displayName": "Rule-Level Violations",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine_source_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "quarantine_source",
+                      "expression": "`quarantine_source`"
+                    },
+                    {
+                      "name": "records",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Quarantined Records by Source (Neon vs Kafka)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "quarantine_source",
+                  "displayName": "Source",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "NEON",
+                        "color": "#2272B4"
+                      },
+                      {
+                        "value": "KAFKA",
+                        "color": "##E07B39"
+                      }
+                    ]
+                  }
+                },
+                "y": {
+                  "fieldName": "records",
+                  "displayName": "Quarantined Records",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "violation_reason_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "violation_code",
+                      "expression": "`violation_code`"
+                    },
+                    {
+                      "name": "failures",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Most Frequent Data Quality Failures (violation codes)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "violation_code",
+                  "displayName": "Violation Code",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "failures"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "failures",
+                  "displayName": "Failures",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 5,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine_by_table_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "quarantine_source",
+                      "expression": "`quarantine_source`"
+                    },
+                    {
+                      "name": "records",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Quarantined Records by Source Table / Kafka Topic",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "source_table",
+                  "displayName": "Source Table / Topic",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "records"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "records",
+                  "displayName": "Quarantined Records",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "quarantine_source",
+                  "displayName": "Source",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "NEON",
+                        "color": "#2272B4"
+                      },
+                      {
+                        "value": "KAFKA",
+                        "color": "#E07B39"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 5,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine_trend_line",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "ingest_day",
+                      "expression": "DATE_TRUNC('DAY', `source_ingest_at`)"
+                    },
+                    {
+                      "name": "quarantine_source",
+                      "expression": "`quarantine_source`"
+                    },
+                    {
+                      "name": "records",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Quarantine Trend over Time (by source ingest day)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "ingest_day",
+                  "displayName": "Source Ingest Day",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "records",
+                  "displayName": "Quarantined Records",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "quarantine_source",
+                  "displayName": "Source",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "NEON",
+                        "color": "#2272B4"
+                      },
+                      {
+                        "value": "KAFKA",
+                        "color": "#E07B39"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "quarantine_summary_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "quarantine_source",
+                      "expression": "`quarantine_source`"
+                    },
+                    {
+                      "name": "source_system",
+                      "expression": "`source_system`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "kafka_topic",
+                      "expression": "`kafka_topic`"
+                    },
+                    {
+                      "name": "rule_set_version",
+                      "expression": "`rule_set_version`"
+                    },
+                    {
+                      "name": "records",
+                      "expression": "COUNT(*)"
+                    },
+                    {
+                      "name": "avg_violations",
+                      "expression": "AVG(`violation_count`)"
+                    },
+                    {
+                      "name": "latest_occurrence",
+                      "expression": "MAX(`source_ingest_at`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Quarantine Record Summary (aggregated; no payloads or PII shown)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "quarantine_source",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "source_system",
+                    "displayName": "Source System"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source Table / Topic"
+                  },
+                  {
+                    "fieldName": "kafka_topic",
+                    "displayName": "Kafka Topic"
+                  },
+                  {
+                    "fieldName": "rule_set_version",
+                    "displayName": "Rule Set Version"
+                  },
+                  {
+                    "fieldName": "records",
+                    "displayName": "Quarantined Records"
+                  },
+                  {
+                    "fieldName": "avg_violations",
+                    "displayName": "Avg Violations per Record"
+                  },
+                  {
+                    "fieldName": "latest_occurrence",
+                    "displayName": "Latest Occurrence"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "gold_layer",
+      "displayName": "Gold Layer",
+      "layout": [
+        {
+          "widget": {
+            "name": "gold_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**Gold Layer Monitoring**\n",
+                    "\n",
+                    "`ops.gold_dataset_registry` is an automatically maintained data dictionary and current table profile: one row per Gold dimension/fact (verified: 13 distinct dataset names). Record counts and column lists are read from the actual Gold outputs. Datasets whose `latest_source_ingest_at` is NULL (currently the dimensions) are flagged 'MISSING PROFILE' rather than counted as zero. STALE means the latest source ingest is older than 24 hours."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gold_count",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "dataset_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Registered Gold Datasets",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "dataset_count",
+                  "displayName": "Gold Datasets",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gold_records",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "total_records",
+                      "expression": "SUM(`record_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Total Gold Records",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "total_records",
+                  "displayName": "Total Gold Records",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_gold_missing",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "missing_profiles",
+                      "expression": "SUM(`missing_freshness_profile`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Datasets Missing Freshness Profile",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "missing_profiles",
+                  "displayName": "Missing Freshness Profile",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_freshness_pie",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "freshness_status",
+                      "expression": "`freshness_status`"
+                    },
+                    {
+                      "name": "dataset_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "frame": {
+                "title": "Dataset Freshness Overview",
+                "showTitle": true
+              },
+              "encodings": {
+                "angle": {
+                  "fieldName": "dataset_count",
+                  "displayName": "Datasets",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "freshness_status",
+                  "displayName": "Freshness",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "FRESH",
+                        "color": "#3A9D5D"
+                      },
+                      {
+                        "value": "STALE",
+                        "color": "#E07B39"
+                      },
+                      {
+                        "value": "MISSING PROFILE",
+                        "color": "#C0392B"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_record_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "record_count",
+                      "expression": "SUM(`record_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Gold Dataset Row Counts",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "dataset_name",
+                  "displayName": "Dataset",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 13
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "record_count"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "record_count",
+                  "displayName": "Records",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_type_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "lakeflow_dataset_type",
+                      "expression": "`lakeflow_dataset_type`"
+                    },
+                    {
+                      "name": "dataset_role",
+                      "expression": "`dataset_role`"
+                    },
+                    {
+                      "name": "dataset_count",
+                      "expression": "COUNT(*)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Datasets by Lakeflow Type and Role",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "lakeflow_dataset_type",
+                  "displayName": "Lakeflow Dataset Type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "dataset_count",
+                  "displayName": "Datasets",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "dataset_role",
+                  "displayName": "Role",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_freshness_bar",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "hours_since_ingest",
+                      "expression": "SUM(`hours_since_ingest`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Hours Since Latest Source Ingest by Dataset (missing profiles excluded)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "dataset_name",
+                  "displayName": "Dataset",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 13
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "hours_since_ingest"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "hours_since_ingest",
+                  "displayName": "Hours Since Ingest",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_detail_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "dataset_fqn",
+                      "expression": "`dataset_fqn`"
+                    },
+                    {
+                      "name": "dataset_role",
+                      "expression": "`dataset_role`"
+                    },
+                    {
+                      "name": "lakeflow_dataset_type",
+                      "expression": "`lakeflow_dataset_type`"
+                    },
+                    {
+                      "name": "scd_type",
+                      "expression": "`scd_type`"
+                    },
+                    {
+                      "name": "implementation_status",
+                      "expression": "`implementation_status`"
+                    },
+                    {
+                      "name": "record_count",
+                      "expression": "`record_count`"
+                    },
+                    {
+                      "name": "latest_business_timestamp",
+                      "expression": "`latest_business_timestamp`"
+                    },
+                    {
+                      "name": "latest_source_ingest_at",
+                      "expression": "`latest_source_ingest_at`"
+                    },
+                    {
+                      "name": "freshness_status",
+                      "expression": "`freshness_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Gold Dataset Profile Details (one row per dataset)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dataset_name",
+                    "displayName": "Dataset"
+                  },
+                  {
+                    "fieldName": "dataset_fqn",
+                    "displayName": "Full Name"
+                  },
+                  {
+                    "fieldName": "dataset_role",
+                    "displayName": "Role"
+                  },
+                  {
+                    "fieldName": "lakeflow_dataset_type",
+                    "displayName": "Type"
+                  },
+                  {
+                    "fieldName": "scd_type",
+                    "displayName": "SCD"
+                  },
+                  {
+                    "fieldName": "implementation_status",
+                    "displayName": "Status"
+                  },
+                  {
+                    "fieldName": "record_count",
+                    "displayName": "Records"
+                  },
+                  {
+                    "fieldName": "latest_business_timestamp",
+                    "displayName": "Latest Business Timestamp"
+                  },
+                  {
+                    "fieldName": "latest_source_ingest_at",
+                    "displayName": "Latest Source Ingest"
+                  },
+                  {
+                    "fieldName": "freshness_status",
+                    "displayName": "Freshness"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "operations_details",
+      "displayName": "Operations Details",
+      "layout": [
+        {
+          "widget": {
+            "name": "details_note",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "**Operations Details for Engineers**\n",
+                    "\n",
+                    "Bronze table state joins registry (configuration), watermarks (current progress) and only the **latest** audit row per source table (ROW_NUMBER by run start), plus a per-table quarantine count — one row per configured source table, no duplicated history. Gold datasets are a different grain (one row per dataset) and are shown in a separate table instead of being forced into the Bronze join."
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ops_detail_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "source_system",
+                      "expression": "`source_system`"
+                    },
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    },
+                    {
+                      "name": "target_table",
+                      "expression": "`target_table`"
+                    },
+                    {
+                      "name": "ingestion_strategy",
+                      "expression": "`ingestion_strategy`"
+                    },
+                    {
+                      "name": "is_active",
+                      "expression": "`is_active`"
+                    },
+                    {
+                      "name": "latest_status",
+                      "expression": "`latest_status`"
+                    },
+                    {
+                      "name": "latest_run_started_at",
+                      "expression": "`latest_run_started_at`"
+                    },
+                    {
+                      "name": "latest_rows_read",
+                      "expression": "`latest_rows_read`"
+                    },
+                    {
+                      "name": "latest_rows_inserted",
+                      "expression": "`latest_rows_inserted`"
+                    },
+                    {
+                      "name": "last_successful_watermark",
+                      "expression": "`last_successful_watermark`"
+                    },
+                    {
+                      "name": "last_success_at",
+                      "expression": "`last_success_at`"
+                    },
+                    {
+                      "name": "hours_since_last_success",
+                      "expression": "`hours_since_last_success`"
+                    },
+                    {
+                      "name": "staleness_status",
+                      "expression": "`staleness_status`"
+                    },
+                    {
+                      "name": "quarantined_records",
+                      "expression": "`quarantined_records`"
+                    },
+                    {
+                      "name": "latest_error_message",
+                      "expression": "`latest_error_message`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Ingestion Operations Detail (one row per configured source table)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "source_system",
+                    "displayName": "Source System"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "displayName": "Source Table"
+                  },
+                  {
+                    "fieldName": "target_table",
+                    "displayName": "Bronze Target"
+                  },
+                  {
+                    "fieldName": "ingestion_strategy",
+                    "displayName": "Strategy"
+                  },
+                  {
+                    "fieldName": "is_active",
+                    "displayName": "Active"
+                  },
+                  {
+                    "fieldName": "latest_status",
+                    "displayName": "Latest Status"
+                  },
+                  {
+                    "fieldName": "latest_run_started_at",
+                    "displayName": "Latest Execution"
+                  },
+                  {
+                    "fieldName": "latest_rows_read",
+                    "displayName": "Rows Read"
+                  },
+                  {
+                    "fieldName": "latest_rows_inserted",
+                    "displayName": "Rows Inserted"
+                  },
+                  {
+                    "fieldName": "last_successful_watermark",
+                    "displayName": "Latest Watermark"
+                  },
+                  {
+                    "fieldName": "last_success_at",
+                    "displayName": "Last Success At"
+                  },
+                  {
+                    "fieldName": "hours_since_last_success",
+                    "displayName": "Hours Since Success"
+                  },
+                  {
+                    "fieldName": "staleness_status",
+                    "displayName": "Staleness"
+                  },
+                  {
+                    "fieldName": "quarantined_records",
+                    "displayName": "Quarantined"
+                  },
+                  {
+                    "fieldName": "latest_error_message",
+                    "displayName": "Error Message"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "gold_fresh_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    },
+                    {
+                      "name": "record_count",
+                      "expression": "`record_count`"
+                    },
+                    {
+                      "name": "latest_business_timestamp",
+                      "expression": "`latest_business_timestamp`"
+                    },
+                    {
+                      "name": "latest_source_ingest_at",
+                      "expression": "`latest_source_ingest_at`"
+                    },
+                    {
+                      "name": "freshness_status",
+                      "expression": "`freshness_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "Gold Dataset Row Count & Freshness",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "dataset_name",
+                    "displayName": "Gold Dataset"
+                  },
+                  {
+                    "fieldName": "record_count",
+                    "displayName": "Row Count"
+                  },
+                  {
+                    "fieldName": "latest_business_timestamp",
+                    "displayName": "Latest Business Timestamp"
+                  },
+                  {
+                    "fieldName": "latest_source_ingest_at",
+                    "displayName": "Latest Source Ingest"
+                  },
+                  {
+                    "fieldName": "freshness_status",
+                    "displayName": "Freshness"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "date_range_filter",
+            "queries": [
+              {
+                "name": "qa_run_audit",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "run_started_at",
+                      "expression": "`run_started_at`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qa_latest_state",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "latest_run_started_at",
+                      "expression": "`latest_run_started_at`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qa_quarantine_records",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "source_ingest_at",
+                      "expression": "`source_ingest_at`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qa_quarantine_violations",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "source_ingest_at",
+                      "expression": "`source_ingest_at`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qa_membership_daily",
+                "query": {
+                  "datasetName": "membership_daily",
+                  "fields": [
+                    {
+                      "name": "first_seen_date",
+                      "expression": "`first_seen_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qa_gold_registry",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "latest_source_ingest_at",
+                      "expression": "`latest_source_ingest_at`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "frame": {
+                "title": "Date / Time Range",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_started_at",
+                    "queryName": "qa_run_audit"
+                  },
+                  {
+                    "fieldName": "latest_run_started_at",
+                    "queryName": "qa_latest_state"
+                  },
+                  {
+                    "fieldName": "source_ingest_at",
+                    "queryName": "qa_quarantine_records"
+                  },
+                  {
+                    "fieldName": "source_ingest_at",
+                    "queryName": "qa_quarantine_violations"
+                  },
+                  {
+                    "fieldName": "first_seen_date",
+                    "queryName": "qa_membership_daily"
+                  },
+                  {
+                    "fieldName": "latest_source_ingest_at",
+                    "queryName": "qa_gold_registry"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "source_table_filter",
+            "queries": [
+              {
+                "name": "qb_run_audit",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qb_latest_state",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qb_quarantine_records",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qb_quarantine_violations",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "source_table",
+                      "expression": "`source_table`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Source Table",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "source_table",
+                    "queryName": "qb_run_audit"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "queryName": "qb_latest_state"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "queryName": "qb_quarantine_records"
+                  },
+                  {
+                    "fieldName": "source_table",
+                    "queryName": "qb_quarantine_violations"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "status_filter",
+            "queries": [
+              {
+                "name": "qc_run_audit",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qc_latest_state",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "latest_status",
+                      "expression": "`latest_status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Ingestion Status",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "status",
+                    "queryName": "qc_run_audit"
+                  },
+                  {
+                    "fieldName": "latest_status",
+                    "queryName": "qc_latest_state"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "source_system_filter",
+            "queries": [
+              {
+                "name": "qd_run_audit",
+                "query": {
+                  "datasetName": "run_audit",
+                  "fields": [
+                    {
+                      "name": "source_system",
+                      "expression": "`source_system`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qd_latest_state",
+                "query": {
+                  "datasetName": "latest_table_state",
+                  "fields": [
+                    {
+                      "name": "source_system",
+                      "expression": "`source_system`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qd_quarantine_records",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "source_system",
+                      "expression": "`source_system`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qd_quarantine_violations",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "source_system",
+                      "expression": "`source_system`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Source System",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "source_system",
+                    "queryName": "qd_run_audit"
+                  },
+                  {
+                    "fieldName": "source_system",
+                    "queryName": "qd_latest_state"
+                  },
+                  {
+                    "fieldName": "source_system",
+                    "queryName": "qd_quarantine_records"
+                  },
+                  {
+                    "fieldName": "source_system",
+                    "queryName": "qd_quarantine_violations"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kafka_topic_filter",
+            "queries": [
+              {
+                "name": "qe_quarantine_records",
+                "query": {
+                  "datasetName": "quarantine_records",
+                  "fields": [
+                    {
+                      "name": "kafka_topic",
+                      "expression": "`kafka_topic`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "qe_quarantine_violations",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "kafka_topic",
+                      "expression": "`kafka_topic`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Kafka Topic",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "kafka_topic",
+                    "queryName": "qe_quarantine_records"
+                  },
+                  {
+                    "fieldName": "kafka_topic",
+                    "queryName": "qe_quarantine_violations"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "violation_type_filter",
+            "queries": [
+              {
+                "name": "qf_quarantine_violations",
+                "query": {
+                  "datasetName": "quarantine_violations",
+                  "fields": [
+                    {
+                      "name": "violation_code",
+                      "expression": "`violation_code`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Data Quality Failure Type",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "violation_code",
+                    "queryName": "qf_quarantine_violations"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dataset_name_filter",
+            "queries": [
+              {
+                "name": "qg_gold_registry",
+                "query": {
+                  "datasetName": "gold_registry",
+                  "fields": [
+                    {
+                      "name": "dataset_name",
+                      "expression": "`dataset_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "frame": {
+                "title": "Gold Dataset Name",
+                "showTitle": true
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dataset_name",
+                    "queryName": "qg_gold_registry"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ]
+}
