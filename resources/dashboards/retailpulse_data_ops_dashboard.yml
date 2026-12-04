@@ -1,0 +1,15 @@
+# ONE dashboard definition for all targets (dev/qa/prod). The .lvdash.json
+# references ops metadata tables schema-qualified (ops.ingestion_run_audit)
+# with NO catalog prefix; DAB resolves the catalog and schema per environment
+# at deploy time via dataset_catalog / dataset_schema below - no per-env
+# rendered copies and no render script. Edit retailpulse_data_ops.lvdash.json
+# directly.
+resources:
+  dashboards:
+    retailpulse_data_ops:
+      display_name: RetailPulse Data Operations
+      file_path: retailpulse_data_ops.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      embed_credentials: true
+      dataset_catalog: ${var.catalog_name}
+      dataset_schema: ${var.ops_schema_name}
