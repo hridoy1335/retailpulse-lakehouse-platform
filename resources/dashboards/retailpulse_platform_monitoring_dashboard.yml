@@ -1,0 +1,14 @@
+# ONE dashboard definition for all targets (dev/qa/prod). Unlike the BI and
+# data-ops dashboards, every dataset here queries fully-qualified Databricks
+# system tables (system.billing.*, system.lakeflow.*, system.query.*) - there
+# is no per-environment catalog to rewrite, so dataset_catalog / dataset_schema
+# are intentionally omitted. A workspace filter on the Filters page scopes
+# the views when the account bills more than one workspace.
+# Edit retailpulse_platform_monitoring.lvdash.json directly.
+resources:
+  dashboards:
+    retailpulse_platform_monitoring:
+      display_name: RetailPulse Platform Cost & System Monitoring
+      file_path: retailpulse_platform_monitoring.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      embed_credentials: true

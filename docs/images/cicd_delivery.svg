@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="340" viewBox="0 0 1020 340" role="img" aria-label="RetailPulse controlled delivery: Databricks Asset Bundles deployed by GitHub Actions through DEV, QA, and PROD">
+  <defs>
+    <marker id="ca" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#94A3B8"/>
+    </marker>
+  </defs>
+
+  <rect x="1.5" y="1.5" width="1017" height="337" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+
+  <text x="510" y="38" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Controlled Delivery — Databricks Asset Bundles + GitHub Actions</text>
+
+  <rect x="30" y="80" width="170" height="130" rx="14" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="2"/>
+  <rect x="30" y="80" width="170" height="36" rx="14" fill="#2563EB"/>
+  <rect x="30" y="98" width="170" height="18" fill="#2563EB"/>
+  <text x="115" y="104" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1.5" fill="#FFFFFF">BRANCHES</text>
+  <text x="115" y="143" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#475569">feat · fix · docs · chore</text>
+  <text x="115" y="163" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#475569">hotfix branches</text>
+  <text x="115" y="190" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">hotfix → main via PR</text>
+
+  <rect x="245" y="80" width="195" height="130" rx="14" fill="#FFFFFF" stroke="#86EFAC" stroke-width="2"/>
+  <rect x="245" y="80" width="195" height="36" rx="14" fill="#16A34A"/>
+  <rect x="245" y="98" width="195" height="18" fill="#16A34A"/>
+  <text x="342" y="104" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">develop → DEV</text>
+  <text x="342" y="142" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#14532D">bundle validate ✓</text>
+  <text x="342" y="162" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#475569">deploy retail_pulse_dev</text>
+  <text x="342" y="182" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#475569">10% deterministic sample</text>
+  <text x="342" y="202" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-style="italic" fill="#94A3B8">workspace: DEV</text>
+
+  <rect x="490" y="80" width="195" height="130" rx="14" fill="#FFFFFF" stroke="#FCD34D" stroke-width="2"/>
+  <rect x="490" y="80" width="195" height="36" rx="14" fill="#D97706"/>
+  <rect x="490" y="98" width="195" height="18" fill="#D97706"/>
+  <text x="587" y="104" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">qa → QA</text>
+  <text x="587" y="142" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#713F12">bundle validate ✓</text>
+  <text x="587" y="162" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#475569">deploy retail_pulse_qa</text>
+  <text x="587" y="182" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#475569">30% deterministic sample</text>
+  <text x="587" y="202" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-style="italic" fill="#94A3B8">workspace: QA</text>
+
+  <rect x="735" y="80" width="195" height="130" rx="14" fill="#FFFFFF" stroke="#FCA5A5" stroke-width="2"/>
+  <rect x="735" y="80" width="195" height="36" rx="14" fill="#DC2626"/>
+  <rect x="735" y="98" width="195" height="18" fill="#DC2626"/>
+  <text x="832" y="104" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">main → PROD</text>
+  <text x="832" y="142" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#7F1D1D">bundle validate ✓</text>
+  <text x="832" y="162" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#475569">deploy retail_pulse</text>
+  <text x="832" y="182" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#475569">100% · full population</text>
+  <text x="832" y="202" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" font-style="italic" fill="#94A3B8">GitHub approval gate</text>
+
+  <text x="221" y="70" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">PR</text>
+  <text x="463" y="70" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">PR</text>
+  <text x="710" y="70" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">PR + approval</text>
+
+  <path d="M200 145 L 242 145" fill="none" stroke="#94A3B8" stroke-width="2.5" marker-end="url(#ca)"/>
+  <path d="M440 145 L 487 145" fill="none" stroke="#94A3B8" stroke-width="2.5" marker-end="url(#ca)"/>
+  <path d="M685 145 L 732 145" fill="none" stroke="#94A3B8" stroke-width="2.5" marker-end="url(#ca)"/>
+
+  <rect x="60" y="250" width="280" height="30" rx="15" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="200" y="269" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">OAuth M2M service principal per workspace</text>
+  <rect x="370" y="250" width="250" height="30" rx="15" fill="#F5F3FF" stroke="#A78BFA" stroke-width="1.5"/>
+  <text x="495" y="269" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#4C1D95">secret scopes per environment</text>
+  <rect x="650" y="250" width="280" height="30" rx="15" fill="#ECFEFF" stroke="#22D3EE" stroke-width="1.5"/>
+  <text x="790" y="269" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#0E7490">Unity Catalog isolation · three workspaces</text>
+
+  <text x="510" y="315" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-style="italic" fill="#94A3B8">the same DAB definitions deploy to every target — no environment drift</text>
+</svg>

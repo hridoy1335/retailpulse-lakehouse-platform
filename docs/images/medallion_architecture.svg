@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="570" viewBox="0 0 1020 570" role="img" aria-label="RetailPulse medallion architecture: sources, bronze, silver, gold layers with Lakeflow pipeline and ops observability">
+  <defs>
+    <linearGradient id="gBronze" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D97706"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+    <linearGradient id="gSilver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D1D5DB"/>
+      <stop offset="100%" stop-color="#9CA3AF"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCD34D"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <marker id="ma" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#94A3B8"/>
+    </marker>
+  </defs>
+
+  <rect x="1.5" y="1.5" width="1017" height="567" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2"/>
+
+  <text x="510" y="44" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#0F172A">RetailPulse — Medallion Architecture</text>
+  <text x="510" y="68" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#64748B">raw landing → curated &amp; quality-gated → analytics-ready star schema</text>
+
+  <rect x="30" y="95" width="195" height="42" rx="12" fill="#2563EB"/>
+  <rect x="30" y="116" width="195" height="21" fill="#2563EB"/>
+  <text x="127" y="122" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" letter-spacing="2" fill="#FFFFFF">SOURCES</text>
+
+  <rect x="30" y="153" width="195" height="76" rx="10" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.5"/>
+  <text x="127" y="180" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1E3A8A">Neon PostgreSQL</text>
+  <text x="127" y="200" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">9 Olist tables</text>
+  <text x="127" y="217" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">scheduled JDBC batch</text>
+
+  <rect x="30" y="239" width="195" height="76" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="127" y="266" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1F2937">Confluent Kafka</text>
+  <text x="127" y="286" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">4 event topics</text>
+  <text x="127" y="303" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">Avro + Schema Registry</text>
+
+  <rect x="30" y="325" width="195" height="46" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="127" y="344" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#475569">10% · 30% · 100%</text>
+  <text x="127" y="360" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#94A3B8">deterministic sampling</text>
+
+  <rect x="270" y="95" width="195" height="42" rx="12" fill="url(#gBronze)"/>
+  <rect x="270" y="116" width="195" height="21" fill="url(#gBronze)"/>
+  <text x="367" y="122" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#FFFFFF">BRONZE · RAW</text>
+
+  <rect x="270" y="153" width="195" height="52" rx="10" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.5"/>
+  <text x="367" y="175" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#9A3412">9 Neon tables</text>
+  <text x="367" y="193" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">scheduled JDBC · Delta merge</text>
+
+  <rect x="270" y="214" width="195" height="52" rx="10" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.5"/>
+  <text x="367" y="236" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#9A3412">kafka_events</text>
+  <text x="367" y="254" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">raw Avro bytes + provenance</text>
+
+  <rect x="270" y="275" width="195" height="52" rx="10" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.5"/>
+  <text x="367" y="297" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#9A3412">ingest lineage</text>
+  <text x="367" y="315" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">ingest_at · ingest_run_id</text>
+
+  <rect x="270" y="336" width="195" height="52" rx="10" fill="#FFF7ED" stroke="#FED7AA" stroke-width="1.5"/>
+  <text x="367" y="358" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#9A3412">ops watermarks</text>
+  <text x="367" y="376" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">incremental + run audit</text>
+
+  <rect x="510" y="95" width="195" height="42" rx="12" fill="url(#gSilver)"/>
+  <rect x="510" y="116" width="195" height="21" fill="url(#gSilver)"/>
+  <text x="607" y="122" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" letter-spacing="1" fill="#111827">SILVER · CURATED</text>
+
+  <rect x="510" y="153" width="195" height="52" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="607" y="175" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1F2937">9 Materialized Views</text>
+  <text x="607" y="193" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">typed + standardized</text>
+
+  <rect x="510" y="214" width="195" height="52" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="607" y="236" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1F2937">4 Streaming Tables</text>
+  <text x="607" y="254" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">Avro decoded via Registry</text>
+
+  <rect x="510" y="275" width="195" height="52" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="607" y="297" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1F2937">expectations</text>
+  <text x="607" y="315" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">expect_all_or_drop / warn</text>
+
+  <rect x="510" y="336" width="195" height="52" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
+  <text x="607" y="358" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#1F2937">2 quarantine sets</text>
+  <text x="607" y="376" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">critical rule failures</text>
+
+  <rect x="750" y="95" width="195" height="42" rx="12" fill="url(#gGold)"/>
+  <rect x="750" y="116" width="195" height="21" fill="url(#gGold)"/>
+  <text x="847" y="122" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1" fill="#78350F">GOLD · STAR SCHEMA</text>
+
+  <rect x="750" y="153" width="195" height="52" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.5"/>
+  <text x="847" y="175" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400E">5 dimensions</text>
+  <text x="847" y="193" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">customer · product · seller · date</text>
+
+  <rect x="750" y="214" width="195" height="52" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.5"/>
+  <text x="847" y="236" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400E">8 batch facts</text>
+  <text x="847" y="254" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">orders · items · payments · reviews</text>
+
+  <rect x="750" y="275" width="195" height="52" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.5"/>
+  <text x="847" y="297" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400E">4 streaming facts</text>
+  <text x="847" y="315" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">Kafka event-level grains</text>
+
+  <rect x="750" y="336" width="195" height="52" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.5"/>
+  <text x="847" y="358" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400E">surrogate keys</text>
+  <text x="847" y="376" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748B">CUST~ · PROD~ · SELL~ · GEO~</text>
+
+  <path d="M225 240 L 266 240" fill="none" stroke="#94A3B8" stroke-width="2.5" marker-end="url(#ma)"/>
+  <path d="M465 240 L 506 240" fill="none" stroke="#94A3B8" stroke-width="2.5" marker-end="url(#ma)"/>
+  <path d="M705 240 L 746 240" fill="none" stroke="#94A3B8" stroke-width="2.5" marker-end="url(#ma)"/>
+  <text x="245" y="228" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">ingest</text>
+  <text x="485" y="228" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">validate</text>
+  <text x="725" y="228" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-style="italic" fill="#94A3B8">publish</text>
+
+  <path d="M367 390 L 367 416" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <path d="M607 390 L 607 416" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <path d="M847 390 L 847 416" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="3 3"/>
+
+  <rect x="270" y="418" width="675" height="44" rx="12" fill="#E0F2FE" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="607" y="445" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#075985">Lakeflow Declarative Pipeline — one per environment · Materialized Views + Streaming Tables + expectations</text>
+
+  <rect x="30" y="486" width="915" height="50" rx="12" fill="#F5F3FF" stroke="#A78BFA" stroke-width="1.5"/>
+  <text x="487" y="507" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#5B21B6">ops · observability</text>
+  <text x="487" y="525" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#6D28D9">ingestion registry · watermarks · run audit · sample membership · quarantine × 2 · gold dataset registry</text>
+</svg>
