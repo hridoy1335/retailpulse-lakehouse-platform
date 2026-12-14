@@ -31,7 +31,7 @@ targets:
     # NEON JOB SCHEDULE FOR Asia/Dhaka START 9AM DAILY ONCES
     # ------------------------------------------------------
       neon_ingestion_cron: "0 0 9 * * ?"
-      neon_ingestion_pause_status: UNPAUSED
+      neon_ingestion_pause_status: PAUSED
 
     # ------------------------------------------------------------------------------------------------------------
     # KAFKA JOB SCHEDULE FOR Asia/Dhaka START 9AM AND STOP 6PM THIS RANGE EVERY 10 MINUTES TRIGGER IT'S PRODUCTION
@@ -45,7 +45,7 @@ targets:
     # --------------------------------------------------------
 
       lakehouse_refresh_cron: "0 15 9 * * ?"
-      lakehouse_refresh_pause_status: UNPAUSED
+      lakehouse_refresh_pause_status: PAUSED
 
       pipeline_development: false
     # ------------------------------------------------------
