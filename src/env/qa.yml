@@ -22,10 +22,10 @@ targets:
       # --var=warehouse_id=<qa-workspace-warehouse-id>.
 
       neon_ingestion_cron: "0 0 9 * * ?"
-      neon_ingestion_pause_status: UNPAUSED
+      neon_ingestion_pause_status: PAUSED
 
       lakehouse_refresh_cron: "0 15 9 * * ?"
-      lakehouse_refresh_pause_status: UNPAUSED
+      lakehouse_refresh_pause_status: PAUSED
       pipeline_development: false
 
     # ------------------------------------------------------
